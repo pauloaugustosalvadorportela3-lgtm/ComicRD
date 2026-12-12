@@ -1447,3 +1447,165 @@ body[data-theme="light"] .fab {
 body[data-theme="light"] .reader-thumbnails {
   background: rgba(5, 9, 15, .92);
 }
+
+/* ---------- Acabamento dos cards e ações ---------- */
+.card {
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 17px;
+  background: linear-gradient(160deg, var(--surface), color-mix(in srgb, var(--surface) 86%, var(--background)));
+  box-shadow: var(--shadow-card, 0 7px 20px rgba(0, 0, 0, .18));
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  box-shadow: var(--shadow-soft, 0 12px 28px rgba(0, 0, 0, .22));
+}
+
+.card-open {
+  border: 0;
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+.card-open:hover {
+  box-shadow: none;
+}
+
+.card-body {
+  padding: 10px 3px 3px;
+}
+
+.card-actions {
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.card-actions button,
+.card-actions .act-rename,
+.card-actions .act-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.15;
+  text-decoration: none;
+  transition: filter .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+
+.card-actions .act-rename {
+  color: #071b16;
+  background: #8bd8c5;
+  border-color: #8bd8c5;
+}
+
+.card-actions .act-rename:hover,
+.card-actions .act-rename:active {
+  color: #071b16;
+  background: #a2ead8;
+  border-color: #a2ead8;
+  filter: brightness(1.03);
+}
+
+.card-actions .act-delete {
+  color: #111111;
+  background: #ff4545;
+  border-color: #ff4545;
+}
+
+.card-actions .act-delete:hover,
+.card-actions .act-delete:active {
+  color: #111111;
+  background: #ff6666;
+  border-color: #ff6666;
+  filter: brightness(1.03);
+}
+
+.card-actions button:active {
+  transform: scale(.96);
+}
+
+body[data-theme="light"] .card {
+  background: linear-gradient(160deg, #ffffff, #f3f7f8);
+  border-color: #cbd8df;
+  box-shadow: 0 7px 20px rgba(27, 49, 64, .09);
+}
+
+body[data-theme="light"] .card:hover {
+  border-color: #78bea2;
+  box-shadow: 0 12px 26px rgba(27, 49, 64, .13);
+}
+
+@media (max-width: 380px) {
+  .card { padding: 6px; border-radius: 14px; }
+  .card-actions { gap: 5px; }
+  .card-actions button,
+  .card-actions .act-rename,
+  .card-actions .act-delete { padding: 6px 8px; font-size: 11px; }
+}
+
+
+/* ---------- Ajuste pontual do botão de configurações do cabeçalho ---------- */
+.header > .icon-btn {
+  flex: 0 0 48px;
+  width: 48px;
+  min-width: 48px;
+  height: 48px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, .16);
+  line-height: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.header > .icon-btn svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.header > .icon-btn:hover,
+.header > .icon-btn:focus-visible {
+  border-color: var(--accent);
+  background: var(--surface-light);
+  color: var(--accent);
+}
+
+.header > .icon-btn:active {
+  transform: scale(.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+}
+
+body[data-theme="light"] .header > .icon-btn {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 5px 16px rgba(27, 49, 64, .10);
+}
+
+@media (max-width: 420px) {
+  .header > .icon-btn {
+    flex-basis: 46px;
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+    border-radius: 13px;
+  }
+}
