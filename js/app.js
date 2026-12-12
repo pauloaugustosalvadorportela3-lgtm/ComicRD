@@ -40,6 +40,9 @@ const grid = $("grid");
 const emptyState = $("emptyState");
 const noResults = $("noResults");
 const toolbar = $("toolbar");
+const searchDock = $("searchDock");
+const statsPreview = $("statsPreview");
+const statsPreviewCards = $("statsPreviewCards");
 const searchInput = $("searchInput");
 const sortSelect = $("sortSelect");
 const fileInput = $("fileInput");
@@ -363,6 +366,8 @@ function render() {
 
   noResults.textContent = "Nenhum título encontrado.";
   toolbar.hidden = !hasAnything;
+  searchDock.hidden = !hasAnything;
+  statsPreview.hidden = !hasAnything || Boolean(collection);
   collectionHeader.hidden = !collection;
   sortSelect.hidden = Boolean(collection);
   searchInput.placeholder = collection
@@ -373,6 +378,7 @@ function render() {
   else renderLibrary();
 
   updateFabForView();
+  if (hasAnything && !collection) refreshStatsPreview();
 
   // Libera as capas de arquivos que não existem mais.
   for (const [id, url] of coverUrls) {
@@ -1070,6 +1076,51 @@ window.addEventListener("drop", event => {
 });
 
 // ------------------------------------------
+// Configurações do aplicativo: tema claro/escuro
+// ------------------------------------------
+
+const appSettingsModal = $("appSettingsModal");
+const themeSelect = $("themeSelect");
+let releaseAppSettingsFocus = null;
+const THEME_KEY = `${APP_NAME.toLowerCase()}_theme`;
+
+function applyTheme(theme, persist = true) {
+  const normalized = theme === "light" ? "light" : "dark";
+  document.body.dataset.theme = normalized;
+  themeSelect.value = normalized;
+  const meta = $("themeColorMeta");
+  if (meta) meta.content = normalized === "light" ? "#f3f6f8" : "#08121e";
+  if (persist) {
+    try { localStorage.setItem(THEME_KEY, normalized); } catch (_) {}
+  }
+}
+
+function openAppSettings() {
+  appSettingsModal.hidden = false;
+  lockScroll(true);
+  releaseAppSettingsFocus?.();
+  releaseAppSettingsFocus = trapFocus(appSettingsModal.querySelector(".dialog"), $("appSettingsClose"));
+}
+
+function closeAppSettings() {
+  if (appSettingsModal.hidden) return false;
+  appSettingsModal.hidden = true;
+  releaseAppSettingsFocus?.();
+  releaseAppSettingsFocus = null;
+  lockScroll(false);
+  return true;
+}
+
+try { applyTheme(localStorage.getItem(THEME_KEY) || "dark", false); }
+catch (_) { applyTheme("dark", false); }
+$("appSettingsBtn").addEventListener("click", openAppSettings);
+$("appSettingsClose").addEventListener("click", closeAppSettings);
+appSettingsModal.addEventListener("click", event => {
+  if (event.target === appSettingsModal) closeAppSettings();
+});
+themeSelect.addEventListener("change", () => applyTheme(themeSelect.value));
+
+// ------------------------------------------
 // Estatísticas
 // ------------------------------------------
 
@@ -1134,6 +1185,31 @@ function statsHTML(summary) {
       : "Ainda não há leituras registradas. As estatísticas começam a contar a partir de agora."}</p>`;
 }
 
+let statsPreviewRequest = 0;
+
+async function refreshStatsPreview() {
+  const request = ++statsPreviewRequest;
+  try {
+    const summary = await getStatsSummary();
+    if (request !== statsPreviewRequest || statsPreview.hidden) return;
+    statsPreviewCards.innerHTML = `
+      <div class="stat-card">
+        <span class="stat-value">${summary.today.pages}</span>
+        <span class="stat-label">${summary.today.pages === 1 ? "página lida hoje" : "páginas lidas hoje"}</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value">${escapeHTML(formatDuration(summary.today.seconds))}</span>
+        <span class="stat-label">de leitura hoje</span>
+      </div>
+      <div class="stat-card stat-streak">
+        <span class="stat-value">${summary.streak}</span>
+        <span class="stat-label">${summary.streak === 1 ? "dia consecutivo de leitura" : "dias consecutivos de leitura"}</span>
+      </div>`;
+  } catch (error) {
+    console.warn("Não foi possível atualizar o resumo das estatísticas:", error);
+  }
+}
+
 async function openStats() {
   statsBody.innerHTML = `<p class="stats-note">Carregando…</p>`;
   statsModal.hidden = false;
@@ -1178,7 +1254,7 @@ function closeTopLayer() {
     return true;
   }
 
-  return closeStats() || closeCollectionDialog() || leaveCollection();
+  return closeAppSettings() || closeStats() || closeCollectionDialog() || leaveCollection();
 }
 
 document.addEventListener("keydown", event => {

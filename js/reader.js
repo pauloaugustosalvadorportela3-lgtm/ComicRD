@@ -97,7 +97,8 @@ const gestures = createViewerGestures({
   },
   onTap: ratio => {
     if (ratio >= 0.3 && ratio <= 0.7) {
-      container.classList.toggle("immersive");
+      if (container.classList.contains("immersive")) showReaderChrome();
+      else hideReaderChrome();
       return;
     }
 
@@ -127,7 +128,10 @@ const verticalView = createVerticalView({
   },
   onZoomChange: zoom => {
     },
-  onTap: () => container.classList.toggle("immersive")
+  onTap: () => {
+    if (container.classList.contains("immersive")) showReaderChrome();
+    else hideReaderChrome();
+  }
 });
 
 // No modo vertical a página ocupa a largura toda; a altura é livre.
@@ -407,6 +411,16 @@ function hideThumbnails() {
   thumbnailPanel.hidden = true;
 }
 
+function showReaderChrome() {
+  container.classList.remove("immersive");
+  showThumbnails();
+}
+
+function hideReaderChrome() {
+  hideThumbnails();
+  container.classList.add("immersive");
+}
+
 function stepZoom(delta) {
   if (isVertical()) verticalView.setZoom(verticalView.getZoom() + delta);
   else gestures.setZoom(gestures.getZoom() + delta);
@@ -467,6 +481,7 @@ async function renderThumbnails() {
 
 function showThumbnails() {
   if (!source || !pageCount) return;
+  container.classList.remove("immersive");
   thumbnailPanel.hidden = false;
   renderThumbnails();
 }
@@ -865,8 +880,8 @@ viewport.addEventListener("pointerup", event => {
   const dx = event.clientX - start.x;
   const dy = event.clientY - start.y;
   if (performance.now() - start.time > 900 || Math.abs(dy) < 55 || Math.abs(dy) < Math.abs(dx) * 1.25) return;
-  if (dy < 0 && start.y >= window.innerHeight * 0.62) showThumbnails();
-  else if (dy > 0) hideThumbnails();
+  if (dy < 0 && start.y >= window.innerHeight * 0.45) showReaderChrome();
+  else if (dy > 0) hideReaderChrome();
 }, true);
 viewport.addEventListener("pointercancel", () => { overlayTouchStart = null; }, true);
 
