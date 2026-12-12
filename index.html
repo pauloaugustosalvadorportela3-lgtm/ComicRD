@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ComicRD — Seus quadrinhos e mangás</title>
-  <meta name="description" content="Leitor de HQs e mangás para CBZ, CBR, CB7 e PDF. Monte sua biblioteca e continue de onde parou.">
-  <meta name="theme-color" content="#08121e">
+  <meta name="description" content="Leitor de HQs e mangás para CBZ, CBR, CB7, RAR e PDF. Monte sua biblioteca e continue de onde parou.">
+  <meta name="theme-color" content="#08121e" id="themeColorMeta">
 
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -29,8 +29,8 @@
       <span>comic<span class="logo-highlight">RD</span></span>
     </a>
 
-    <button class="icon-btn" id="statsBtn" type="button" aria-label="Estatísticas de leitura">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-7"/></svg>
+    <button class="icon-btn" id="appSettingsBtn" type="button" aria-label="Configurações">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z"/></svg>
     </button>
   </header>
 
@@ -61,11 +61,25 @@
       </div>
     </section>
 
-    <section class="toolbar" id="toolbar" hidden aria-label="Filtros da biblioteca">
+    <div class="search-dock" id="searchDock" hidden>
       <input class="search" id="searchInput" type="search"
         placeholder="Buscar arquivos e coleções" aria-label="Buscar arquivos e coleções"
         autocomplete="off">
+    </div>
 
+    <section class="stats-preview" id="statsPreview" hidden aria-label="Resumo das estatísticas de leitura">
+      <div class="stats-preview-head">
+        <h2>Estatísticas de leitura</h2>
+        <button type="button" id="statsBtn" class="stats-see-all">Ver tudo <span aria-hidden="true">›</span></button>
+      </div>
+      <div class="stat-cards stats-preview-cards" id="statsPreviewCards">
+        <div class="stat-card"><span class="stat-value">—</span><span class="stat-label">páginas lidas hoje</span></div>
+        <div class="stat-card"><span class="stat-value">—</span><span class="stat-label">de leitura hoje</span></div>
+        <div class="stat-card stat-streak"><span class="stat-value">—</span><span class="stat-label">dias consecutivos de leitura</span></div>
+      </div>
+    </section>
+
+    <section class="toolbar" id="toolbar" hidden aria-label="Filtros da biblioteca">
       <div class="chips" role="group" aria-label="Filtrar">
         <button class="chip is-active" type="button" data-filter="all" aria-pressed="true">Todos</button>
         <button class="chip" type="button" data-filter="reading" aria-pressed="false">Lendo</button>
@@ -84,7 +98,7 @@
     <section class="empty" id="emptyState" hidden>
       <div class="empty-icon" aria-hidden="true">📚</div>
       <h1>Sua biblioteca está vazia</h1>
-      <p>Adicione arquivos <strong>CBZ</strong>, <strong>CBR</strong>, <strong>CB7</strong> ou <strong>PDF</strong>
+      <p>Adicione arquivos <strong>CBZ</strong>, <strong>CBR</strong>, <strong>CB7</strong>, <strong>RAR</strong> ou <strong>PDF</strong>
         do seu aparelho. Eles ficam guardados aqui e você continua de onde parou.</p>
       <button class="btn btn-primary btn-large" type="button" data-add>Adicionar arquivos</button>
       <p class="empty-hint">Dica: no computador, você também pode arrastar os arquivos para esta página.</p>
@@ -94,7 +108,7 @@
   </main>
 
   <input type="file" id="fileInput" multiple hidden
-    accept=".cbz,.cbr,.cb7,.pdf,application/pdf,application/zip,application/x-cbz,application/vnd.comicbook+zip,application/x-cbr,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed,application/octet-stream">
+    accept=".cbz,.cbr,.cb7,.rar,.pdf,application/pdf,application/zip,application/x-cbz,application/vnd.comicbook+zip,application/x-cbr,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed,application/octet-stream">
 
   <!-- BOTÃO FLUTUANTE DE ADIÇÃO -->
   <div class="fab-backdrop" id="fabBackdrop" hidden></div>
@@ -171,6 +185,23 @@
     </form>
   </div>
 
+  <!-- CONFIGURAÇÕES DO APLICATIVO -->
+  <div class="modal-backdrop" id="appSettingsModal" hidden>
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="appSettingsTitle">
+      <div class="dialog-head">
+        <h3 id="appSettingsTitle">Configurações</h3>
+        <button class="icon-btn" id="appSettingsClose" type="button" aria-label="Fechar">✕</button>
+      </div>
+      <div class="app-setting-row">
+        <div><strong>Tema</strong><p>Escolha a aparência do ComicRD.</p></div>
+        <select class="select" id="themeSelect" aria-label="Tema">
+          <option value="dark">Escuro</option>
+          <option value="light">Claro</option>
+        </select>
+      </div>
+    </section>
+  </div>
+
   <!-- ESTATÍSTICAS -->
   <div class="modal-backdrop" id="statsModal" hidden>
     <section class="dialog dialog-wide" role="dialog" aria-modal="true"
@@ -185,7 +216,7 @@
     </section>
   </div>
 
-  <!-- LEITOR (CBZ, CBR, CB7 e PDF) -->
+  <!-- LEITOR (CBZ, CBR, CB7, RAR e PDF) -->
   <div class="reader-modal" id="readerModal" role="dialog" aria-modal="true"
     aria-labelledby="readerTitle" hidden>
 

@@ -1042,3 +1042,61 @@ body.modal-open .fab-backdrop { display: none; }
 
 .fab-item:disabled { opacity: .45; cursor: not-allowed; }
 .fab-item:disabled:hover { border-color: var(--border); }
+
+/* ---------- Busca fixa e resumo inicial das estatísticas ---------- */
+.search-dock {
+  position: sticky;
+  top: calc(62px + env(safe-area-inset-top));
+  z-index: 19;
+  padding: 10px 0 8px;
+  background: var(--background);
+}
+.search-dock .search { width: 100%; min-height: 48px; }
+
+.stats-preview { margin: 8px 0 18px; }
+.stats-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.stats-preview-head h2 { font-size: 17px; font-weight: 700; }
+.stats-see-all {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 0;
+  border: 0; background: transparent; color: var(--accent); font-weight: 700;
+}
+.stats-see-all span { font-size: 24px; line-height: 1; }
+.stats-preview-cards .stat-card { min-height: 86px; padding: 11px 7px; }
+.stats-preview-cards .stat-label { font-size: 11px; }
+
+/* ---------- Configurações gerais ---------- */
+.app-setting-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 12px 0;
+}
+.app-setting-row p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+.app-setting-row .select { min-width: 112px; }
+
+/* Tema claro: aplicado somente à interface do aplicativo; páginas do quadrinho
+   continuam com o fundo escuro do leitor para preservar a leitura. */
+body[data-theme="light"] {
+  --background: #f3f6f8;
+  --surface: #ffffff;
+  --surface-light: #e8eef2;
+  --border: #d3dde4;
+  --text: #142331;
+  --muted: #637586;
+  --accent: #278a65;
+  --accent-dark: #1f7656;
+  --danger: #c94343;
+}
+body[data-theme="light"] .header {
+  background: rgba(243, 246, 248, .96);
+}
+body[data-theme="light"] .logo-icon { color: #ffffff; }
+body[data-theme="light"] .search-dock { background: var(--background); }
+body[data-theme="light"] .modal-backdrop { background: rgba(18, 31, 43, .42); }
+body[data-theme="light"] .bar-track { background: #dfe7ec; }
+body[data-theme="light"] .btn-primary { color: #ffffff; }
+
+@media (max-width: 420px) {
+  .stats-preview-cards { gap: 7px; }
+  .stats-preview-cards .stat-card { min-height: 82px; }
+  .stats-preview-cards .stat-value { font-size: 21px; }
+  .stats-preview-cards .stat-label { font-size: 10px; }
+}
