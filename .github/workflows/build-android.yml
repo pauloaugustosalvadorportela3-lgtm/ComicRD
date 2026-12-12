@@ -28,6 +28,10 @@ jobs:
       - name: Instalar dependências
         run: npm install
 
+      - name: Preparar libarchive (CBR e CB7)
+        continue-on-error: true
+        run: node scripts/copy-libarchive.mjs
+
       - name: Preparar arquivos do site
         run: |
           mkdir -p www
