@@ -1,61 +1,70 @@
-name: Build ComicRD Android
+name: Build ComicRD APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-
-permissions:
-  contents: read
+  push:
+    branches:
+      - main
 
 jobs:
   build:
-    name: Generate ComicRD APK
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Configurar Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Setup Java
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      - name: Install dependencies
+      - name: Instalar dependências
         run: npm install
 
-      - name: Prepare web assets and archive worker
-        run: npm run prepare:assets
-
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Sync Capacitor
-        run: npx cap sync android
-
-      - name: Build debug APK (retry transient Maven rate limits)
-        working-directory: android
-        shell: bash
+      - name: Preparar arquivos do site
         run: |
-          chmod +x gradlew
-          for attempt in 1 2 3; do
-            if ./gradlew assembleDebug --no-daemon; then
-              exit 0
+          mkdir -p www
+
+          for item in index.html style.css manifest.json sw.js js; do
+            if [ ! -e "$item" ]; then
+              echo "Arquivo obrigatório ausente: $item"
+              exit 1
             fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "Gradle falhou; aguardando antes da tentativa $((attempt + 1))..."
-              sleep $((attempt * 30))
+            cp -R "$item" www/
+          done
+
+          for item in icons vendor; do
+            if [ -e "$item" ]; then
+              cp -R "$item" www/
+            else
+              echo "Aviso: $item não encontrado; ignorando."
             fi
           done
-          exit 1
 
-      - name: Upload ComicRD APK
+          if [ ! -f www/vendor/libarchive/worker-bundle.js ]; then
+            echo "Aviso: vendor/libarchive/worker-bundle.js ausente; CBR e CB7 não vão abrir no APK."
+          fi
+
+      - name: Adicionar Android
+        run: npx cap add android
+
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
+
+      - name: Gerar APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: ComicRD-APK
