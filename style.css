@@ -1609,7 +1609,7 @@ body[data-theme="light"] .header > .icon-btn {
     border-radius: 13px;
   }
 }
-.header > #settingsPageBtn,
+.header > #appSettingsBtn,
 .header > #statsBtn {
   display: flex !important;
   align-items: center !important;
@@ -1617,7 +1617,7 @@ body[data-theme="light"] .header > .icon-btn {
   position: relative;
 }
 
-.header > #settingsPageBtn svg,
+.header > #appSettingsBtn svg,
 .header > #statsBtn svg {
   position: absolute;
   left: 50%;
