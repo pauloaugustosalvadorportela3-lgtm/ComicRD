@@ -29,14 +29,42 @@
       <span>comic<span class="logo-highlight">RD</span></span>
     </a>
 
-    <button class="btn btn-primary" type="button" data-add>+ Adicionar</button>
+    <button class="icon-btn" id="statsBtn" type="button" aria-label="Estatísticas de leitura">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-7"/></svg>
+    </button>
   </header>
 
   <main class="page">
 
+    <section class="collection-header" id="collectionHeader" hidden>
+      <button class="back-btn" id="collectionBack" type="button">← Biblioteca</button>
+
+      <div class="collection-title">
+        <h1 id="collectionTitle"></h1>
+        <p id="collectionCount"></p>
+      </div>
+
+      <div class="collection-tools">
+        <label class="sort-field">
+          <span>Ordenar por:</span>
+          <select class="select" id="collectionSort">
+            <option value="az">A–Z</option>
+            <option value="za">Z–A</option>
+            <option value="fav">Favoritos</option>
+          </select>
+        </label>
+
+        <div class="collection-actions">
+          <button class="btn btn-small" type="button" id="collectionAddFiles">+ Arquivos</button>
+          <button class="btn btn-small btn-aqua" type="button" id="collectionRename">Renomear</button>
+          <button class="btn btn-small btn-danger" type="button" id="collectionDelete">Excluir</button>
+        </div>
+      </div>
+    </section>
+
     <section class="toolbar" id="toolbar" hidden aria-label="Filtros da biblioteca">
       <input class="search" id="searchInput" type="search"
-        placeholder="Buscar na biblioteca" aria-label="Buscar na biblioteca"
+        placeholder="Buscar arquivos e coleções" aria-label="Buscar arquivos e coleções"
         autocomplete="off">
 
       <div class="chips" role="group" aria-label="Filtrar">
@@ -69,8 +97,78 @@
   <input type="file" id="fileInput" multiple hidden
     accept=".cbz,.cbr,.cb7,.pdf,application/pdf,application/zip,application/x-cbz,application/vnd.comicbook+zip,application/x-cbr,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed,application/octet-stream">
 
+  <!-- BOTÃO FLUTUANTE DE ADIÇÃO -->
+  <div class="fab-backdrop" id="fabBackdrop" hidden></div>
+
+  <div class="fab-wrap" id="fabWrap">
+    <div class="fab-menu" id="fabMenu" role="menu" aria-label="Adicionar" hidden>
+      <button class="fab-item" type="button" role="menuitem" data-fab="new-collection">
+        <span class="fab-item-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/><path d="M12 11.5v5M9.5 14h5"/></svg>
+        </span>
+        <span>Criar coleção</span>
+      </button>
+
+      <button class="fab-item" type="button" role="menuitem" data-fab="add-file">
+        <span class="fab-item-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v12.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3Z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>
+        </span>
+        <span>Adicionar arquivo</span>
+      </button>
+    </div>
+
+    <button class="fab" id="fabButton" type="button"
+      aria-label="Adicionar" aria-haspopup="menu" aria-expanded="false" aria-controls="fabMenu">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </div>
+
   <div class="drop-overlay" id="dropOverlay" hidden>
     <p>Solte os arquivos para adicionar à biblioteca</p>
+  </div>
+
+  <!-- CRIAR COLEÇÃO / ADICIONAR ARQUIVOS A UMA COLEÇÃO -->
+  <div class="modal-backdrop" id="collectionModal" hidden>
+    <form class="dialog" id="collectionForm" role="dialog" aria-modal="true"
+      aria-labelledby="collectionModalTitle" novalidate>
+
+      <h3 id="collectionModalTitle">Nova coleção</h3>
+
+      <label class="field" id="collectionNameField">
+        <span>Nome da coleção</span>
+        <input type="text" id="collectionName" maxlength="80" autocomplete="off"
+          placeholder="Ex.: The Amazing Spider-Man">
+      </label>
+
+      <p class="field-error" id="collectionError" role="alert" hidden></p>
+
+      <fieldset class="picker">
+        <legend id="pickerLegend">Arquivos da coleção (opcional)</legend>
+        <input class="picker-search" id="pickerSearch" type="search"
+          placeholder="Filtrar arquivos" aria-label="Filtrar arquivos" autocomplete="off">
+        <div class="picker-list" id="pickerList"></div>
+        <p class="picker-empty" id="pickerEmpty" hidden></p>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="button" id="collectionCancel">CANCELAR</button>
+        <button type="submit" id="collectionSubmit" class="is-apply">CRIAR</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ESTATÍSTICAS -->
+  <div class="modal-backdrop" id="statsModal" hidden>
+    <section class="dialog dialog-wide" role="dialog" aria-modal="true"
+      aria-labelledby="statsTitle">
+
+      <div class="dialog-head">
+        <h3 id="statsTitle">Estatísticas de leitura</h3>
+        <button class="icon-btn" id="statsClose" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div id="statsBody"></div>
+    </section>
   </div>
 
   <!-- LEITOR (CBZ, CBR, CB7 e PDF) -->
@@ -91,6 +189,11 @@
 
       <div class="reader-viewport" id="readerViewport"
         aria-label="Área de leitura. Deslize ou toque nas bordas para virar a página. Toque no centro para esconder os controles.">
+
+        <div class="vertical-scroller" id="verticalScroller" hidden
+          aria-label="Páginas em rolagem vertical">
+          <div class="vertical-content" id="verticalContent"></div>
+        </div>
 
         <div class="reader-loading" id="readerLoading">
           <span class="loading-spinner" aria-hidden="true"></span>
@@ -140,8 +243,25 @@
       <div class="settings-backdrop" id="readingSettings" hidden>
         <section class="settings-dialog" role="dialog" aria-modal="true"
           aria-labelledby="settingsTitle">
-          <h3 id="settingsTitle">Modo de leitura</h3>
+          <h3 id="settingsTitle">Leitor</h3>
 
+          <div class="mode-group" role="radiogroup" aria-label="Orientação do leitor">
+            <label class="mode-option">
+              <input type="radio" name="layoutMode" value="horizontal">
+              <span class="mode-icon" aria-hidden="true">▭</span>
+              <span>Horizontal (uma página por vez)</span>
+            </label>
+
+            <label class="mode-option">
+              <input type="radio" name="layoutMode" value="vertical">
+              <span class="mode-icon" aria-hidden="true">☰</span>
+              <span>Vertical (rolagem contínua)</span>
+            </label>
+          </div>
+
+          <h3 class="settings-subtitle">Direção (leitor horizontal)</h3>
+
+          <div class="mode-group" role="radiogroup" aria-label="Direção de leitura">
           <label class="mode-option">
             <input type="radio" name="readingMode" value="ltr">
             <span class="mode-icon" aria-hidden="true">◫</span>
@@ -153,6 +273,7 @@
             <span class="mode-icon" aria-hidden="true">⇤</span>
             <span>Modo Mangá (direita → esquerda)</span>
           </label>
+          </div>
 
           <div class="settings-actions">
             <button type="button" id="settingsCancel">CANCELAR</button>

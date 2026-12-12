@@ -12,11 +12,13 @@ Os quatro formatos passam pelo **mesmo leitor**. Cada formato só precisa devolv
 ```
 index.html, style.css, manifest.json, sw.js
 js/
-  app.js          biblioteca (adicionar, buscar, favoritos, abrir)
-  reader.js       leitor único
+  app.js          biblioteca (arquivos, coleções, busca, estatísticas, botão +)
+  reader.js       leitor único (horizontal e vertical)
+  vertical-view.js  leitor vertical com carregamento progressivo
   gestures.js     pinça, arrastar, deslizar, toque nas bordas, toque duplo
-  db.js           IndexedDB (livros e arquivos)
-  store.js        progresso e modo de leitura (localStorage)
+  stats.js        registro e leitura das estatísticas
+  db.js           IndexedDB (livros, arquivos, coleções, estatísticas)
+  store.js        progresso e preferências de leitura (localStorage)
   config.js       nome do app e endereços das bibliotecas
   utils.js
   sources/
@@ -75,3 +77,16 @@ O fluxo é o mesmo do QuadrinhosGST: envie o projeto para o GitHub e rode **Acti
 - Páginas de PDF são desenhadas como imagem em resolução 2× a da tela; o zoom é nítido até cerca de 200% e fica mais suave acima disso (diferente do leitor de PDF do QuadrinhosGST, que redesenha ao ampliar).
 - Os arquivos ficam no aparelho: se a pessoa limpar os dados do navegador/app, a biblioteca some. O navegador pode recusar arquivos muito grandes por falta de espaço.
 - No iPhone, o Safari não tem tela cheia para elementos da página.
+
+
+## Novidades desta versão
+
+- **Leitor vertical ou horizontal** (engrenagem do leitor). A escolha é salva e vale para todos os arquivos e formatos. Trocar de modo mantém a página e o progresso. No vertical, só as páginas próximas ficam na memória; zoom por pinça, toque duplo, Ctrl+roda ou botões.
+- **Coleções**: botão **+** → *Criar coleção*. Um arquivo fica em no máximo uma coleção; o arquivo em si não é copiado nem apagado. Arquivos agrupados saem da biblioteca principal e aparecem dentro da coleção, com progresso, capa e favorito próprios. Dentro da coleção: adicionar arquivos, tirar da coleção, renomear, excluir (os arquivos voltam à biblioteca) e **Ordenar por** A–Z, Z–A ou Favoritos, salvo por coleção.
+- **Busca** por nome de arquivo e de coleção, junto com os filtros Todos / Lendo / Favoritos. Achou um arquivo que está numa coleção? O cartão traz um atalho "Em: nome da coleção".
+- **Estatísticas** (ícone no cabeçalho): hoje, sequência de dias e últimos 7 dias. Conta o tempo só com o app visível e em uso (2 min sem interação pausam a contagem) e cada página uma vez por dia, depois de ficar 0,8 s na tela. Nada é estimado retroativamente.
+- **Botão flutuante +** no lugar do botão do cabeçalho: *Adicionar arquivo* e *Criar coleção*.
+- **Renomear** em verde-aqua e **Excluir** em vermelho nos cartões.
+
+### Dados existentes
+O banco subiu da versão 1 para a 2 apenas **acrescentando** as lojas `collections` e `stats`. Livros, arquivos, capas, favoritos e progresso não são alterados nem apagados. Arquivos antigos não têm coleção e continuam na biblioteca principal.
