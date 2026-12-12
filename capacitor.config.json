@@ -1,0 +1,8 @@
+{
+  "appId": "com.leitorhq.app",
+  "appName": "LeitorHQ",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

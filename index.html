@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LeitorHQ — Seus quadrinhos e mangás</title>
+  <meta name="description" content="Leitor de HQs e mangás para CBZ, CBR, CB7 e PDF. Monte sua biblioteca e continue de onde parou.">
+  <meta name="theme-color" content="#08121e">
+
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <noscript>
+    <p class="noscript">O LeitorHQ precisa de JavaScript para abrir seus arquivos.</p>
+  </noscript>
+
+  <header class="header">
+    <a class="logo" href="./" aria-label="LeitorHQ — início">
+      <span class="logo-icon" aria-hidden="true">L</span>
+      <span>leitor<span class="logo-highlight">HQ</span></span>
+    </a>
+
+    <button class="btn btn-primary" type="button" data-add>+ Adicionar</button>
+  </header>
+
+  <main class="page">
+
+    <section class="toolbar" id="toolbar" hidden aria-label="Filtros da biblioteca">
+      <input class="search" id="searchInput" type="search"
+        placeholder="Buscar na biblioteca" aria-label="Buscar na biblioteca"
+        autocomplete="off">
+
+      <div class="chips" role="group" aria-label="Filtrar">
+        <button class="chip is-active" type="button" data-filter="all" aria-pressed="true">Todos</button>
+        <button class="chip" type="button" data-filter="reading" aria-pressed="false">Lendo</button>
+        <button class="chip" type="button" data-filter="favorites" aria-pressed="false">Favoritos</button>
+      </div>
+
+      <select class="select" id="sortSelect" aria-label="Ordenar">
+        <option value="recent">Lidos recentemente</option>
+        <option value="added">Adicionados recentemente</option>
+        <option value="name">Nome (A–Z)</option>
+      </select>
+    </section>
+
+    <section class="grid" id="grid" aria-live="polite"></section>
+
+    <section class="empty" id="emptyState" hidden>
+      <div class="empty-icon" aria-hidden="true">📚</div>
+      <h1>Sua biblioteca está vazia</h1>
+      <p>Adicione arquivos <strong>CBZ</strong>, <strong>CBR</strong>, <strong>CB7</strong> ou <strong>PDF</strong>
+        do seu aparelho. Eles ficam guardados aqui e você continua de onde parou.</p>
+      <button class="btn btn-primary btn-large" type="button" data-add>Adicionar arquivos</button>
+      <p class="empty-hint">Dica: no computador, você também pode arrastar os arquivos para esta página.</p>
+    </section>
+
+    <p class="empty" id="noResults" hidden>Nenhum título encontrado.</p>
+  </main>
+
+  <input type="file" id="fileInput" multiple hidden
+    accept=".cbz,.cbr,.cb7,.pdf,application/pdf,application/zip,application/x-cbz,application/vnd.comicbook+zip,application/x-cbr,application/vnd.comicbook-rar,application/x-rar-compressed,application/vnd.rar,application/x-7z-compressed,application/octet-stream">
+
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <p>Solte os arquivos para adicionar à biblioteca</p>
+  </div>
+
+  <!-- LEITOR (CBZ, CBR, CB7 e PDF) -->
+  <div class="reader-modal" id="readerModal" role="dialog" aria-modal="true"
+    aria-labelledby="readerTitle" hidden>
+
+    <div class="reader" id="readerContainer">
+
+      <header class="reader-header">
+        <div class="reader-heading">
+          <h2 id="readerTitle">Leitor</h2>
+          <p id="readerSubtitle"></p>
+        </div>
+
+        <button class="icon-btn" id="readerClose" type="button"
+          aria-label="Fechar leitor">✕</button>
+      </header>
+
+      <div class="reader-viewport" id="readerViewport"
+        aria-label="Área de leitura. Deslize ou toque nas bordas para virar a página. Toque no centro para esconder os controles.">
+
+        <div class="reader-loading" id="readerLoading">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <p id="readerLoadingText">Preparando sua leitura...</p>
+        </div>
+
+        <p class="reader-error" id="readerError" role="alert" hidden></p>
+
+        <img id="readerImage" class="reader-image" alt="Página" draggable="false" hidden>
+      </div>
+
+      <div class="reader-progress-wrap" id="readerProgressWrap">
+        <div class="reader-progress" id="readerProgress"></div>
+      </div>
+
+      <div class="reader-controls" role="group" aria-label="Controles do leitor">
+        <div class="control-group">
+          <button class="icon-btn" id="prevPage" type="button" disabled
+            aria-label="Página anterior">‹</button>
+
+          <div class="page-counter">
+            <input type="number" id="pageInput" value="0" min="1"
+              inputmode="numeric" aria-label="Número da página">
+            <span>/</span>
+            <span id="pageTotal">0</span>
+          </div>
+
+          <button class="icon-btn" id="nextPage" type="button" disabled
+            aria-label="Próxima página">›</button>
+        </div>
+
+        <div class="control-group">
+          <button class="icon-btn" id="zoomOut" type="button" aria-label="Diminuir zoom">−</button>
+          <span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>
+          <button class="icon-btn" id="zoomIn" type="button" aria-label="Aumentar zoom">+</button>
+
+          <button class="icon-btn" id="fullscreenBtn" type="button"
+            aria-label="Tela cheia">⛶</button>
+
+          <button class="icon-btn" id="settingsBtn" type="button"
+            aria-label="Configurações de leitura" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-2.2l-.4-1.4a7.7 7.7 0 0 1-1.7 0l-.7 1.3-2-.8.2-1.5a7.8 7.8 0 0 1-1.2-1.3l-1.5.2-.7-2.1 1.2-.9a7.6 7.6 0 0 1-.1-1.7L6 9.3l.8-2 1.5.2a7.7 7.7 0 0 1 1.3-1.2l-.1-1.5 2.1-.7.9 1.2a7.6 7.6 0 0 1 1.7-.1l.8-1.3 2 .8-.2 1.5a7.7 7.7 0 0 1 1.2 1.3l1.5-.1.7 2.1-1.2.9a7.6 7.6 0 0 1 .1 1.7Z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-backdrop" id="readingSettings" hidden>
+        <section class="settings-dialog" role="dialog" aria-modal="true"
+          aria-labelledby="settingsTitle">
+          <h3 id="settingsTitle">Modo de leitura</h3>
+
+          <label class="mode-option">
+            <input type="radio" name="readingMode" value="ltr">
+            <span class="mode-icon" aria-hidden="true">◫</span>
+            <span>Padrão (esquerda → direita)</span>
+          </label>
+
+          <label class="mode-option">
+            <input type="radio" name="readingMode" value="rtl">
+            <span class="mode-icon" aria-hidden="true">⇤</span>
+            <span>Modo Mangá (direita → esquerda)</span>
+          </label>
+
+          <div class="settings-actions">
+            <button type="button" id="settingsCancel">CANCELAR</button>
+            <button type="button" id="settingsApply" class="is-apply">APLICAR</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
