@@ -197,12 +197,14 @@
           <p id="readerSubtitle"></p>
         </div>
 
-        <button class="icon-btn" id="readerClose" type="button"
-          aria-label="Fechar leitor">✕</button>
+        <button class="icon-btn reader-settings-btn" id="settingsBtn" type="button"
+          aria-label="Configurações de leitura" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
       </header>
 
       <div class="reader-viewport" id="readerViewport"
-        aria-label="Área de leitura. Deslize ou toque nas bordas para virar a página. Toque no centro para esconder os controles.">
+        aria-label="Área de leitura. Deslize para os lados ou toque nas extremidades para mudar de página. Deslize de baixo para cima para mostrar as miniaturas e de cima para baixo para ocultá-las.">
 
         <div class="vertical-scroller" id="verticalScroller" hidden
           aria-label="Páginas em rolagem vertical">
@@ -220,39 +222,10 @@
         <img id="readerDetail" class="reader-detail" alt="" aria-hidden="true" draggable="false" hidden>
       </div>
 
-      <div class="reader-progress-wrap" id="readerProgressWrap">
-        <div class="reader-progress" id="readerProgress"></div>
-      </div>
-
-      <div class="reader-controls" role="group" aria-label="Controles do leitor">
-        <div class="control-group">
-          <button class="icon-btn" id="prevPage" type="button" disabled
-            aria-label="Página anterior">‹</button>
-
-          <div class="page-counter">
-            <input type="number" id="pageInput" value="0" min="1"
-              inputmode="numeric" aria-label="Número da página">
-            <span>/</span>
-            <span id="pageTotal">0</span>
-          </div>
-
-          <button class="icon-btn" id="nextPage" type="button" disabled
-            aria-label="Próxima página">›</button>
-        </div>
-
-        <div class="control-group">
-          <button class="icon-btn" id="zoomOut" type="button" aria-label="Diminuir zoom">−</button>
-          <span class="zoom-level" id="zoomLevel" aria-live="polite">100%</span>
-          <button class="icon-btn" id="zoomIn" type="button" aria-label="Aumentar zoom">+</button>
-
-          <button class="icon-btn" id="fullscreenBtn" type="button"
-            aria-label="Tela cheia">⛶</button>
-
-          <button class="icon-btn" id="settingsBtn" type="button"
-            aria-label="Configurações de leitura" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-          </button>
-        </div>
+      <div class="reader-thumbnails" id="readerThumbnails" hidden
+        aria-label="Navegação por páginas">
+        <div class="thumbnail-track" id="thumbnailTrack"></div>
+        <div class="thumbnail-page" id="thumbnailPage">Página 1 de 1</div>
       </div>
 
       <div class="settings-backdrop" id="readingSettings" hidden>
