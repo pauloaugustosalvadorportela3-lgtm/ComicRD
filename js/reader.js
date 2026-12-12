@@ -21,23 +21,15 @@ const modal = $("readerModal");
 const container = $("readerContainer");
 const titleElement = $("readerTitle");
 const subtitleElement = $("readerSubtitle");
-const closeButton = $("readerClose");
 const viewport = $("readerViewport");
 const loadingElement = $("readerLoading");
 const loadingText = $("readerLoadingText");
 const errorElement = $("readerError");
 const pageImage = $("readerImage");
 const detailImage = $("readerDetail");
-const pageInput = $("pageInput");
-const totalPagesLabel = $("pageTotal");
-const progressWrap = $("readerProgressWrap");
-const progressBar = $("readerProgress");
-const previousButton = $("prevPage");
-const nextButton = $("nextPage");
-const zoomOutButton = $("zoomOut");
-const zoomInButton = $("zoomIn");
-const zoomLabel = $("zoomLevel");
-const fullscreenButton = $("fullscreenBtn");
+const thumbnailPanel = $("readerThumbnails");
+const thumbnailTrack = $("thumbnailTrack");
+const thumbnailPage = $("thumbnailPage");
 const settingsButton = $("settingsBtn");
 const settingsModal = $("readingSettings");
 const settingsApply = $("settingsApply");
@@ -60,6 +52,8 @@ let releaseFocusTrap = null;
 let session = { onPageChange: null, onClose: null };
 let mangaMode = getReadingMode() === "rtl";
 let layoutMode = getLayoutMode(); // "horizontal" | "vertical"
+let thumbnailUrls = new Map();
+let thumbnailRequest = 0;
 
 const isVertical = () => layoutMode === "vertical";
 
@@ -81,7 +75,6 @@ function applyTransform(zoom, translateX, translateY) {
   // A camada de detalhe acompanha a página, então nunca fica desalinhada.
   if (!detailImage.hidden) detailImage.style.transform = currentTransform;
 
-  zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
 
   if (source?.supportsHiRes) improveQualityLater();
 }
@@ -133,8 +126,7 @@ const verticalView = createVerticalView({
     session.onPageChange?.(index + 1, pageCount);
   },
   onZoomChange: zoom => {
-    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
-  },
+    },
   onTap: () => container.classList.toggle("immersive")
 });
 
@@ -404,24 +396,89 @@ function hideError() {
   errorElement.hidden = true;
 }
 
+function clearThumbnails() {
+  thumbnailRequest += 1;
+  for (const url of thumbnailUrls.values()) URL.revokeObjectURL(url);
+  thumbnailUrls.clear();
+  thumbnailTrack.replaceChildren();
+}
+
+function hideThumbnails() {
+  thumbnailPanel.hidden = true;
+}
+
+function stepZoom(delta) {
+  if (isVertical()) verticalView.setZoom(verticalView.getZoom() + delta);
+  else gestures.setZoom(gestures.getZoom() + delta);
+}
+
+async function renderThumbnails() {
+  if (!source || !pageCount || thumbnailPanel.hidden) return;
+  const request = ++thumbnailRequest;
+  const first = Math.max(0, currentIndex - 2);
+  const last = Math.min(pageCount - 1, currentIndex + 2);
+  const wanted = [];
+  for (let i = first; i <= last; i++) wanted.push(i);
+
+  for (const [index, url] of thumbnailUrls) {
+    if (!wanted.includes(index)) {
+      URL.revokeObjectURL(url);
+      thumbnailUrls.delete(index);
+    }
+  }
+
+  thumbnailTrack.replaceChildren();
+  for (const index of wanted) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "reader-thumbnail" + (index === currentIndex ? " is-current" : "");
+    item.setAttribute("aria-label", `Ir para a página ${index + 1}`);
+    item.addEventListener("pointerdown", event => event.stopPropagation());
+    item.addEventListener("click", event => {
+      event.stopPropagation();
+      goToPage(index + 1);
+    });
+
+    const image = document.createElement("img");
+    image.alt = `Página ${index + 1}`;
+    image.loading = "lazy";
+    item.append(image);
+    const number = document.createElement("span");
+    number.textContent = String(index + 1);
+    item.append(number);
+    thumbnailTrack.append(item);
+
+    if (thumbnailUrls.has(index)) {
+      image.src = thumbnailUrls.get(index);
+    } else {
+      try {
+        const blob = await source.getPage(index, { width: 180, height: 260, boost: 0.5 });
+        if (request !== thumbnailRequest || thumbnailPanel.hidden) return;
+        const url = URL.createObjectURL(blob);
+        thumbnailUrls.set(index, url);
+        image.src = url;
+      } catch (error) {
+        item.classList.add("thumbnail-unavailable");
+      }
+    }
+  }
+  thumbnailPage.textContent = `Página: ${currentIndex + 1} de ${pageCount}`;
+}
+
+function showThumbnails() {
+  if (!source || !pageCount) return;
+  thumbnailPanel.hidden = false;
+  renderThumbnails();
+}
+
 function updateControls() {
   const shown = pageCount ? currentIndex + 1 : 0;
-
-  pageInput.value = String(shown);
-  pageInput.max = String(pageCount || 1);
-  totalPagesLabel.textContent = String(pageCount);
-  progressBar.style.width = pageCount ? `${(shown / pageCount) * 100}%` : "0%";
-
-  previousButton.disabled = shown <= 1;
-  nextButton.disabled = shown >= pageCount;
+  thumbnailPage.textContent = `Página: ${shown} de ${pageCount}`;
+  if (!thumbnailPanel.hidden) renderThumbnails();
 }
 
 function updateReadingModeControls() {
   const rtl = mangaMode && !isVertical();
-
-  previousButton.textContent = isVertical() ? "↑" : (rtl ? "›" : "‹");
-  nextButton.textContent = isVertical() ? "↓" : (rtl ? "‹" : "›");
-  progressWrap.classList.toggle("is-rtl", rtl);
 
   const customized = mangaMode || isVertical();
   settingsButton.classList.toggle("is-active", customized);
@@ -667,6 +724,8 @@ function resetState() {
   source = null;
   pageCount = 0;
   currentIndex = 0;
+  clearThumbnails();
+  hideThumbnails();
 
   clearCache();
 
@@ -696,6 +755,8 @@ export function closeReader() {
 
   releaseFocusTrap?.();
   releaseFocusTrap = null;
+  clearThumbnails();
+  hideThumbnails();
 
   if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
@@ -748,7 +809,7 @@ export async function openReader({
   document.body.classList.add("reader-open");
 
   releaseFocusTrap?.();
-  releaseFocusTrap = trapFocus(container, closeButton);
+  releaseFocusTrap = trapFocus(container, settingsButton);
 
   setLoading("Preparando o arquivo...");
   updateControls();
@@ -790,26 +851,24 @@ export async function openReader({
 }
 
 // ------------------------------------------
-// Controles
+// Navegação por miniaturas e configurações
 // ------------------------------------------
 
-closeButton.addEventListener("click", closeReader);
-previousButton.addEventListener("click", goToPreviousPage);
-nextButton.addEventListener("click", goToNextPage);
-
-function stepZoom(delta) {
-  if (isVertical()) verticalView.setZoom(verticalView.getZoom() + delta);
-  else gestures.setZoom(gestures.getZoom() + delta);
-}
-
-zoomOutButton.addEventListener("click", () => stepZoom(-0.5));
-zoomInButton.addEventListener("click", () => stepZoom(0.5));
-
-pageInput.addEventListener("change", () => {
-  const requested = Number(pageInput.value);
-  if (Number.isFinite(requested)) goToPage(requested);
-  else updateControls();
-});
+let overlayTouchStart = null;
+viewport.addEventListener("pointerdown", event => {
+  overlayTouchStart = { x: event.clientX, y: event.clientY, time: performance.now() };
+}, true);
+viewport.addEventListener("pointerup", event => {
+  if (!overlayTouchStart) return;
+  const start = overlayTouchStart;
+  overlayTouchStart = null;
+  const dx = event.clientX - start.x;
+  const dy = event.clientY - start.y;
+  if (performance.now() - start.time > 900 || Math.abs(dy) < 55 || Math.abs(dy) < Math.abs(dx) * 1.25) return;
+  if (dy < 0 && start.y >= window.innerHeight * 0.62) showThumbnails();
+  else if (dy > 0) hideThumbnails();
+}, true);
+viewport.addEventListener("pointercancel", () => { overlayTouchStart = null; }, true);
 
 settingsButton.addEventListener("click", openSettings);
 settingsCancel.addEventListener("click", closeSettings);
@@ -840,16 +899,6 @@ settingsApply.addEventListener("click", () => {
   if (layoutChanged && source) startReading(currentIndex);
 });
 
-async function toggleFullscreen() {
-  try {
-    if (!document.fullscreenElement) await container.requestFullscreen();
-    else await document.exitFullscreen();
-  } catch (error) {
-    console.warn("Tela cheia não disponível:", error);
-  }
-}
-
-fullscreenButton.addEventListener("click", toggleFullscreen);
 
 document.addEventListener("keydown", event => {
   if (modal.hidden) return;
@@ -861,8 +910,7 @@ document.addEventListener("keydown", event => {
     return;
   }
 
-  // Não rouba as teclas enquanto a pessoa digita o número da página.
-  if (event.target === pageInput || !settingsModal.hidden) return;
+  if (!settingsModal.hidden) return;
 
   if (isVertical()) {
     const step = verticalScroller.clientHeight * 0.9;
@@ -905,8 +953,6 @@ document.addEventListener("keydown", event => {
     stepZoom(0.5);
   } else if (event.key === "-") {
     stepZoom(-0.5);
-  } else if (event.key.toLowerCase() === "f") {
-    toggleFullscreen();
   }
 });
 
