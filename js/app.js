@@ -445,7 +445,7 @@ async function makeCover(source) {
 
 let adding = false;
 
-async function addFiles(fileList) {
+async function addFiles(fileList, targetCollectionId = null) {
   const files = [...fileList];
   if (!files.length || adding) return;
 
@@ -470,8 +470,17 @@ async function addFiles(fileList) {
 
       const signature = `${file.name}|${file.size}|${file.lastModified}`;
 
-      if (books.some(book => book.signature === signature)) {
-        duplicates += 1;
+      const existing = books.find(book => book.signature === signature);
+      if (existing) {
+        if (targetCollectionId && existing.collectionId !== targetCollectionId) {
+          await assignBooks([existing.id], targetCollectionId);
+          existing.collectionId = targetCollectionId;
+          await updateBook(existing.id, { collectionId: targetCollectionId });
+          added += 1;
+          render();
+        } else {
+          duplicates += 1;
+        }
         continue;
       }
 
@@ -491,7 +500,7 @@ async function addFiles(fileList) {
         addedAt: Date.now(),
         lastRead: 0,
         favorite: false,
-        collectionId: null,
+        collectionId: targetCollectionId,
         cover
       };
 
@@ -820,11 +829,6 @@ collectionModal.addEventListener("click", event => {
 });
 pickerSearch.addEventListener("input", renderPicker);
 
-// Botões do cabeçalho da coleção
-$("collectionAddFiles").addEventListener("click", () => {
-  if (currentCollectionId) openCollectionDialog({ mode: "add", collectionId: currentCollectionId });
-});
-
 $("collectionRename").addEventListener("click", async () => {
   const collection = findCollection(currentCollectionId);
   if (!collection) return;
@@ -939,6 +943,12 @@ function setFabOpen(open) {
 const isFabOpen = () => !fabMenu.hidden;
 
 fabButton.addEventListener("click", () => {
+  if (currentCollectionId) {
+    fileInput.dataset.targetCollectionId = currentCollectionId;
+    fileInput.click();
+    return;
+  }
+
   const opening = !isFabOpen();
   setFabOpen(opening);
   if (opening) fabMenu.querySelector(".fab-item")?.focus({ preventScroll: true });
@@ -952,16 +962,25 @@ fabMenu.addEventListener("click", event => {
 
   setFabOpen(false);
 
-  if (item.dataset.fab === "add-file") fileInput.click();
-  else openCollectionDialog({ mode: "create" });
+  if (item.dataset.fab === "add-file") {
+    delete fileInput.dataset.targetCollectionId;
+    fileInput.click();
+  } else {
+    openCollectionDialog({ mode: "create" });
+  }
 });
 
 document.querySelectorAll("[data-add]").forEach(button => {
-  button.addEventListener("click", () => fileInput.click());
+  button.addEventListener("click", () => {
+    delete fileInput.dataset.targetCollectionId;
+    fileInput.click();
+  });
 });
 
 fileInput.addEventListener("change", () => {
-  addFiles(fileInput.files).finally(() => { fileInput.value = ""; });
+  const targetCollectionId = fileInput.dataset.targetCollectionId || null;
+  delete fileInput.dataset.targetCollectionId;
+  addFiles(fileInput.files, targetCollectionId).finally(() => { fileInput.value = ""; });
 });
 
 // ------------------------------------------

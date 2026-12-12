@@ -68,12 +68,15 @@ const pageCache = new Map();
 // Zoom e gestos
 // ------------------------------------------
 
+let highResPageIndex = -1;
+
 function applyTransform(zoom, translateX, translateY) {
   pageImage.style.transformOrigin = "0 0";
   pageImage.style.transform =
     `translate3d(${translateX}px, ${translateY}px, 0) scale(${zoom})`;
 
   zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+  if (zoom > 3.5) rerenderCurrentPdfPage(zoom);
 }
 
 const gestures = createViewerGestures({
@@ -101,8 +104,8 @@ const gestures = createViewerGestures({
     const rightSide = ratio > 0.7;
     const advance = mangaMode ? !rightSide : rightSide;
 
-    if (advance) goToNextPage();
-    else goToPreviousPage();
+    if (advance) goToNextPage(true);
+    else goToPreviousPage(true);
   }
 });
 
@@ -113,8 +116,8 @@ const gestures = createViewerGestures({
 const verticalView = createVerticalView({
   scroller: verticalScroller,
   content: verticalContent,
-  fetchPage: index => source
-    ? source.getPage(index, verticalTarget())
+  fetchPage: (index, zoom) => source
+    ? source.getPage(index, { ...verticalTarget(), zoom })
     : Promise.reject(new Error("arquivo fechado")),
   onPageChange: index => {
     currentIndex = index;
@@ -184,6 +187,7 @@ function updateReadingModeControls() {
 }
 
 function openSettings() {
+  settingsButton.classList.add("is-open");
   settingsOptions.forEach(option => {
     option.checked = option.value === (mangaMode ? "rtl" : "ltr");
   });
@@ -195,6 +199,7 @@ function openSettings() {
 
 function closeSettings() {
   settingsModal.hidden = true;
+  settingsButton.classList.remove("is-open");
 }
 
 // ------------------------------------------
@@ -202,21 +207,22 @@ function closeSettings() {
 // ------------------------------------------
 
 // Pixels reais da área de leitura (o PDF usa isso para escolher a resolução).
-function renderTarget() {
+function renderTarget(zoom = 1) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
   return {
     width: Math.round(viewport.clientWidth * ratio),
-    height: Math.round(viewport.clientHeight * ratio)
+    height: Math.round(viewport.clientHeight * ratio),
+    zoom
   };
 }
 
-function getPageURL(index) {
+function getPageURL(index, qualityZoom = 1) {
   if (pageCache.has(index)) return pageCache.get(index);
 
   const activeSource = source;
 
-  const promise = activeSource.getPage(index, renderTarget()).then(blob => {
+  const promise = activeSource.getPage(index, renderTarget(qualityZoom)).then(blob => {
     const url = URL.createObjectURL(blob);
 
     // O arquivo foi fechado enquanto a página carregava.
@@ -234,6 +240,35 @@ function getPageURL(index) {
   });
 
   return promise;
+}
+
+// Acima de 350%, o PDF é redesenhado em resolução maior para recuperar nitidez.
+async function rerenderCurrentPdfPage(zoom) {
+  if (!source || source.format !== "pdf" || highResPageIndex === currentIndex) return;
+
+  const index = currentIndex;
+  const token = pageToken;
+  highResPageIndex = index;
+
+  const previous = pageCache.get(index);
+  pageCache.delete(index);
+  previous?.then(url => URL.revokeObjectURL(url), () => {});
+
+  try {
+    const url = await getPageURL(index, Math.max(3.5, zoom));
+    if (token !== pageToken || index !== currentIndex) return;
+
+    pageImage.src = url;
+    if (typeof pageImage.decode === "function") await pageImage.decode();
+    if (token !== pageToken || index !== currentIndex) return;
+
+    fitImage();
+    const transform = gestures.getTransform();
+    pageImage.style.transform = `translate3d(${transform.translateX}px, ${transform.translateY}px, 0) scale(${transform.zoom})`;
+  } catch (error) {
+    if (highResPageIndex === index) highResPageIndex = -1;
+    console.warn("Não foi possível aumentar a resolução da página:", error);
+  }
 }
 
 // Mantém na memória só a página atual e as vizinhas.
@@ -287,6 +322,7 @@ async function showPage(index, direction = 0) {
   if (!source || index < 0 || index >= pageCount) return;
 
   currentIndex = index;
+  highResPageIndex = -1;
   pageToken += 1;
   const token = pageToken;
 
@@ -340,23 +376,23 @@ async function showPage(index, direction = 0) {
 // Navegação
 // ------------------------------------------
 
-function goToNextPage() {
+function goToNextPage(fromEdgeTap = false) {
   if (isVertical()) {
     if (currentIndex < pageCount - 1) verticalView.goTo(currentIndex + 1);
     return;
   }
 
-  if (gestures.getZoom() > 1.05) return;
+  if (!fromEdgeTap && gestures.getZoom() > 1.05) return;
   if (currentIndex < pageCount - 1) showPage(currentIndex + 1, 1);
 }
 
-function goToPreviousPage() {
+function goToPreviousPage(fromEdgeTap = false) {
   if (isVertical()) {
     if (currentIndex > 0) verticalView.goTo(currentIndex - 1);
     return;
   }
 
-  if (gestures.getZoom() > 1.05) return;
+  if (!fromEdgeTap && gestures.getZoom() > 1.05) return;
   if (currentIndex > 0) showPage(currentIndex - 1, -1);
 }
 

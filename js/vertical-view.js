@@ -132,7 +132,8 @@ export function createVerticalView({
     let url = null;
 
     try {
-      const blob = await fetchPage(index);
+      const requestedZoom = zoom > 3.5 ? zoom : 1;
+      const blob = await fetchPage(index, requestedZoom);
       if (myGeneration !== generation) return;
 
       url = URL.createObjectURL(blob);
@@ -155,9 +156,10 @@ export function createVerticalView({
 
       // A pessoa já rolou para longe enquanto carregava: descarta.
       const [first, last] = visibleRange();
-      if (!inKeepRange(index, first, last)) {
+      if (!inKeepRange(index, first, last) || (zoom > 3.5 && requestedZoom <= 1)) {
         URL.revokeObjectURL(url);
         page.state = "idle";
+        schedule();
         return;
       }
 
@@ -283,12 +285,20 @@ export function createVerticalView({
     const next = clamp(value, MIN_ZOOM, MAX_ZOOM);
     if (Math.abs(next - zoom) < 0.001) return;
 
+    const wasHighZoom = zoom > 3.5;
+    const becomesHighZoom = next > 3.5;
     const ratio = next / zoom;
     const focusX = scroller.scrollLeft + cx;
     const focusY = scroller.scrollTop + cy;
 
     zoom = next;
     applyZoom();
+
+    // Ao ultrapassar 350%, redesenha as páginas visíveis em resolução maior.
+    if (!wasHighZoom && becomesHighZoom) {
+      const [first, last] = visibleRange();
+      for (let i = first; i <= last; i++) unloadPage(i);
+    }
 
     // As alturas acompanham a largura (aspect-ratio), então tudo escala igual.
     scroller.scrollLeft = zoom === 1 ? 0 : focusX * ratio - cx;
