@@ -6,7 +6,7 @@
 
 import { openZip } from "./zip.js";
 
-export const FORMAT_LABELS = { cbz: "CBZ", cbr: "CBR", cb7: "CB7", pdf: "PDF" };
+export const FORMAT_LABELS = { cbz: "CBZ", cbr: "CBR", cb7: "CB7", rar: "RAR", pdf: "PDF" };
 
 // Olha os primeiros bytes, então um CBR que na verdade é ZIP (ou o inverso)
 // abre normalmente, não importa a extensão.
@@ -16,7 +16,7 @@ export async function sniffFormat(file) {
 
   if (text.startsWith("%PDF")) return "pdf";
   if (head[0] === 0x50 && head[1] === 0x4b) return "cbz";
-  if (text.startsWith("Rar!")) return "cbr";
+  if (text.startsWith("Rar!")) return /\.rar$/i.test(file.name || "") ? "rar" : "cbr";
   if (head[0] === 0x37 && head[1] === 0x7a && head[2] === 0xbc && head[3] === 0xaf) {
     return "cb7";
   }
@@ -28,7 +28,7 @@ export async function openSource(file, { onStatus = () => {} } = {}) {
   const format = await sniffFormat(file);
 
   if (!format) {
-    throw new Error("Formato não reconhecido. Use CBZ, CBR, CB7 ou PDF.");
+    throw new Error("Formato não reconhecido. Use CBZ, CBR, CB7, RAR ou PDF.");
   }
 
   if (format === "cbz") return openZip(file, onStatus);
