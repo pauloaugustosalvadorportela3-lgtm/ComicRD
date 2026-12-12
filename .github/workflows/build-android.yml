@@ -1,1 +1,61 @@
 
+name: Build ComicRD Android
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Generate ComicRD APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html style.css manifest.json sw.js www/
+          cp -R js www/
+          for dir in icons vendor; do
+            if [ -d "$dir" ]; then
+              cp -R "$dir" www/
+            fi
+          done
+
+      - name: Add Android platform
+        run: npx cap add android
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload ComicRD APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ComicRD-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          
