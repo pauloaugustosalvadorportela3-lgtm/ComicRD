@@ -72,8 +72,9 @@ export async function openPdf(file, onStatus = () => {}) {
         const base = page.getViewport({ scale: 1 });
         const targetWidth = target.width || 1200;
         const targetHeight = target.height || 1600;
+        const zoomQuality = Math.max(1, Number(target.zoom) || 1);
 
-        let scale = Math.min(targetWidth / base.width, targetHeight / base.height) * ZOOM_HEADROOM;
+        let scale = Math.min(targetWidth / base.width, targetHeight / base.height) * ZOOM_HEADROOM * zoomQuality;
         scale = Math.min(
           scale,
           MAX_SIDE / Math.max(base.width, base.height),
