@@ -1,0 +1,33 @@
+name: Baixar libarchive (CBR e CB7)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+
+      - run: node scripts/copy-libarchive.mjs
+
+      - name: Enviar para o repositório
+        run: |
+          if [ -z "$(git status --porcelain vendor/libarchive)" ]; then
+            echo "Nada novo para enviar."
+            exit 0
+          fi
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add vendor/libarchive
+          git commit -m "Adiciona libarchive (CBR e CB7)"
+          git push
