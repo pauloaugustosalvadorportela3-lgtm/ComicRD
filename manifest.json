@@ -1,6 +1,6 @@
 {
-  "name": "LeitorHQ — Seus quadrinhos e mangás",
-  "short_name": "LeitorHQ",
+  "name": "ComicRD — Seus quadrinhos e mangás",
+  "short_name": "ComicRD",
   "description": "Leitor de HQs e mangás para CBZ, CBR, CB7 e PDF.",
   "lang": "pt-BR",
   "start_url": "./",

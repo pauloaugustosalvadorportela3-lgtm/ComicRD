@@ -1,7 +1,7 @@
-# LeitorHQ
+# ComicRD
 
 Leitor de HQs e mangás para **CBZ, CBR, CB7 e PDF**, feito para rodar como site (PWA) e virar APK com Capacitor.
-"LeitorHQ" é um nome provisório (veja *Trocar o nome*).
+"ComicRD" é um nome provisório (veja *Trocar o nome*).
 
 ## Como funciona
 
@@ -51,7 +51,7 @@ CBR, CB7 e PDF baixam suas bibliotecas de um CDN (esm.sh e jsDelivr) na primeira
 
 ## Gerar o APK
 
-O fluxo é o mesmo do QuadrinhosGST: envie o projeto para o GitHub e rode **Actions → Build LeitorHQ APK**. O APK (debug) sai como artefato `LeitorHQ-APK`. O botão "voltar" do Android fecha o leitor antes de sair do app.
+O fluxo é o mesmo do QuadrinhosGST: envie o projeto para o GitHub e rode **Actions → Build ComicRD APK**. O APK (debug) sai como artefato `ComicRD-APK`. O botão "voltar" do Android fecha o leitor antes de sair do app.
 
 ## Controles do leitor
 

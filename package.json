@@ -1,8 +1,8 @@
 {
-  "name": "leitorhq",
+  "name": "comicrd",
   "version": "1.0.0",
   "private": true,
-  "description": "LeitorHQ - Leitor de HQs e mangás (CBZ, CBR, CB7 e PDF)",
+  "description": "ComicRD - Leitor de HQs e mangás (CBZ, CBR, CB7 e PDF)",
   "scripts": {
     "start": "npx serve .",
     "android:sync": "cap sync android"

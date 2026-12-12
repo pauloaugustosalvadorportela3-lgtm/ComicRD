@@ -1,6 +1,6 @@
 {
-  "appId": "com.leitorhq.app",
-  "appName": "LeitorHQ",
+  "appId": "com.comicrd.app",
+  "appName": "ComicRD",
   "webDir": "www",
   "server": {
     "androidScheme": "https"
