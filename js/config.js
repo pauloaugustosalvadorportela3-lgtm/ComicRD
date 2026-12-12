@@ -3,8 +3,8 @@
 // (e veja a seção "Trocar o nome" do README para os demais arquivos).
 // ==========================================
 
-export const APP_NAME = "LeitorHQ";
-export const STORAGE_PREFIX = "leitorhq";
+export const APP_NAME = "ComicRD";
+export const STORAGE_PREFIX = "comicrd";
 
 // Bibliotecas carregadas só quando o formato correspondente é aberto.
 export const PDFJS_URL =
