@@ -7,6 +7,7 @@ import { debounce, formatFileSize, trapFocus } from "./utils.js";
 import { createViewerGestures } from "./gestures.js";
 import { createVerticalView } from "./vertical-view.js";
 import { FORMAT_LABELS, openSource } from "./sources/index.js";
+import { TIER_BOOST, tierForZoom } from "./config.js";
 import {
   getLayoutMode,
   getReadingMode,
@@ -26,6 +27,7 @@ const loadingElement = $("readerLoading");
 const loadingText = $("readerLoadingText");
 const errorElement = $("readerError");
 const pageImage = $("readerImage");
+const detailImage = $("readerDetail");
 const pageInput = $("pageInput");
 const totalPagesLabel = $("pageTotal");
 const progressWrap = $("readerProgressWrap");
@@ -68,15 +70,20 @@ const pageCache = new Map();
 // Zoom e gestos
 // ------------------------------------------
 
-let highResPageIndex = -1;
+let currentTransform = "";
 
 function applyTransform(zoom, translateX, translateY) {
+  currentTransform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${zoom})`;
+
   pageImage.style.transformOrigin = "0 0";
-  pageImage.style.transform =
-    `translate3d(${translateX}px, ${translateY}px, 0) scale(${zoom})`;
+  pageImage.style.transform = currentTransform;
+
+  // A camada de detalhe acompanha a página, então nunca fica desalinhada.
+  if (!detailImage.hidden) detailImage.style.transform = currentTransform;
 
   zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
-  if (zoom > 3.5) rerenderCurrentPdfPage(zoom);
+
+  if (source?.supportsHiRes) improveQualityLater();
 }
 
 const gestures = createViewerGestures({
@@ -104,8 +111,8 @@ const gestures = createViewerGestures({
     const rightSide = ratio > 0.7;
     const advance = mangaMode ? !rightSide : rightSide;
 
-    if (advance) goToNextPage(true);
-    else goToPreviousPage(true);
+    if (advance) goToNextPage();
+    else goToPreviousPage();
   }
 });
 
@@ -116,9 +123,10 @@ const gestures = createViewerGestures({
 const verticalView = createVerticalView({
   scroller: verticalScroller,
   content: verticalContent,
-  fetchPage: (index, zoom) => source
-    ? source.getPage(index, { ...verticalTarget(), zoom })
+  fetchPage: (index, tier = 0) => source
+    ? source.getPage(index, { ...verticalTarget(), boost: Math.min(TIER_BOOST[tier], 4) })
     : Promise.reject(new Error("arquivo fechado")),
+  supportsHiRes: () => Boolean(source?.supportsHiRes),
   onPageChange: index => {
     currentIndex = index;
     updateControls();
@@ -139,6 +147,240 @@ function verticalTarget() {
     height: 8192
   };
 }
+
+// ------------------------------------------
+// Qualidade do PDF ao ampliar (leitor horizontal)
+//   > 200%: a página inteira é refeita em resolução maior
+//   > 350%: a parte visível é refeita na resolução exata da tela,
+//           e de novo sempre que o zoom ou a posição mudarem
+// ------------------------------------------
+
+let hiRes = { index: -1, url: null };
+let detail = null; // { index, url, x, y, width, height, zoom } em frações da página
+let upgradeSeq = 0;
+let detailSeq = 0;
+let upgrading = false;
+
+function hideDetail() {
+  detailSeq += 1;
+
+  if (detail?.url) URL.revokeObjectURL(detail.url);
+  detail = null;
+
+  detailImage.hidden = true;
+  detailImage.removeAttribute("src");
+}
+
+// Descarta qualquer versão ampliada (ao trocar de página, fechar, etc.).
+function dropQuality() {
+  upgradeSeq += 1;
+  upgrading = false;
+
+  if (hiRes.url) URL.revokeObjectURL(hiRes.url);
+  hiRes = { index: -1, url: null };
+
+  hideDetail();
+}
+
+async function loadImage(url) {
+  const image = new Image();
+  image.decoding = "async";
+  image.src = url;
+  await image.decode();
+}
+
+async function upgradeFullPage() {
+  const index = currentIndex;
+
+  if (upgrading || hiRes.index === index) return;
+
+  upgrading = true;
+  const seq = upgradeSeq;
+  let url = null;
+
+  try {
+    const blob = await source.getPage(index, { ...renderTarget(), boost: TIER_BOOST[1] });
+    url = URL.createObjectURL(blob);
+    await loadImage(url);
+
+    if (seq !== upgradeSeq || index !== currentIndex || isVertical()) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    // Mesma proporção, então o tamanho na tela não muda: só ganha nitidez.
+    const previous = hiRes.url;
+    pageImage.src = url;
+    hiRes = { index, url };
+    if (previous) URL.revokeObjectURL(previous);
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    console.warn("Não foi possível refinar a página:", error);
+  } finally {
+    if (seq === upgradeSeq) upgrading = false;
+  }
+}
+
+// Volta à imagem leve quando o zoom retorna ao normal (libera memória).
+async function restoreBasePage() {
+  if (!hiRes.url) return;
+
+  const index = hiRes.index;
+
+  try {
+    const baseUrl = await getPageURL(index);
+    if (index !== currentIndex || gestures.getZoom() > 1.05) return;
+
+    pageImage.src = baseUrl;
+    URL.revokeObjectURL(hiRes.url);
+    hiRes = { index: -1, url: null };
+  } catch (_) {
+    // mantém a versão ampliada
+  }
+}
+
+function pageGeometry() {
+  const { zoom, translateX, translateY } = gestures.getTransform();
+  const left = pageImage.offsetLeft;
+  const top = pageImage.offsetTop;
+  const width = pageImage.offsetWidth;
+  const height = pageImage.offsetHeight;
+
+  return {
+    zoom,
+    left,
+    top,
+    width,
+    height,
+    // posição e tamanho da página na tela, com o zoom atual
+    screenLeft: left + translateX,
+    screenTop: top + translateY,
+    screenWidth: width * zoom,
+    screenHeight: height * zoom
+  };
+}
+
+// Parte da página que aparece na tela (em frações de 0 a 1), com folga opcional.
+function visibleFractions(geometry, margin = 0) {
+  const marginX = viewport.clientWidth * margin;
+  const marginY = viewport.clientHeight * margin;
+
+  const x0 = Math.max(geometry.screenLeft, -marginX);
+  const y0 = Math.max(geometry.screenTop, -marginY);
+  const x1 = Math.min(geometry.screenLeft + geometry.screenWidth, viewport.clientWidth + marginX);
+  const y1 = Math.min(geometry.screenTop + geometry.screenHeight, viewport.clientHeight + marginY);
+
+  if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+
+  return {
+    x: (x0 - geometry.screenLeft) / geometry.screenWidth,
+    y: (y0 - geometry.screenTop) / geometry.screenHeight,
+    width: (x1 - x0) / geometry.screenWidth,
+    height: (y1 - y0) / geometry.screenHeight,
+    pixelsWide: x1 - x0,
+    pixelsHigh: y1 - y0
+  };
+}
+
+function detailCovers(visible, zoom) {
+  if (!detail || detail.index !== currentIndex) return false;
+
+  const slack = 0.002;
+
+  return (
+    detail.zoom >= zoom * 0.9 &&
+    detail.x <= visible.x + slack &&
+    detail.y <= visible.y + slack &&
+    detail.x + detail.width >= visible.x + visible.width - slack &&
+    detail.y + detail.height >= visible.y + visible.height - slack
+  );
+}
+
+async function renderDetail() {
+  const index = currentIndex;
+  const geometry = pageGeometry();
+  const visible = visibleFractions(geometry);
+
+  if (!visible || detailCovers(visible, geometry.zoom)) return;
+
+  // Pede um pouco além da tela para pequenos movimentos já virem nítidos.
+  const region = visibleFractions(geometry, 0.15);
+  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  const seq = ++detailSeq;
+  let url = null;
+
+  try {
+    const blob = await source.getRegion(index, {
+      x: region.x,
+      y: region.y,
+      width: region.width,
+      height: region.height,
+      pixelWidth: region.pixelsWide * ratio,
+      pixelHeight: region.pixelsHigh * ratio
+    });
+
+    url = URL.createObjectURL(blob);
+    await loadImage(url);
+
+    if (
+      seq !== detailSeq || index !== currentIndex || isVertical() ||
+      tierForZoom(gestures.getZoom()) < 2
+    ) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    const base = pageGeometry();
+    const previous = detail?.url;
+
+    // Posição em coordenadas "sem zoom"; a mesma transformação da página
+    // (com origem no canto da página) a mantém alinhada.
+    detailImage.src = url;
+    detailImage.style.left = `${base.left + region.x * base.width}px`;
+    detailImage.style.top = `${base.top + region.y * base.height}px`;
+    detailImage.style.width = `${region.width * base.width}px`;
+    detailImage.style.height = `${region.height * base.height}px`;
+    detailImage.style.transformOrigin =
+      `${-region.x * base.width}px ${-region.y * base.height}px`;
+    detailImage.style.transform = currentTransform;
+    detailImage.hidden = false;
+
+    detail = {
+      index,
+      url,
+      x: region.x,
+      y: region.y,
+      width: region.width,
+      height: region.height,
+      zoom: base.zoom
+    };
+
+    if (previous) URL.revokeObjectURL(previous);
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    console.warn("Não foi possível refinar a região visível:", error);
+  }
+}
+
+async function improveQuality() {
+  if (!source?.supportsHiRes || isVertical() || modal.hidden || pageImage.hidden) return;
+
+  const zoom = gestures.getZoom();
+  const tier = tierForZoom(zoom);
+
+  if (tier === 0) {
+    hideDetail();
+    if (zoom <= 1.05) restoreBasePage();
+    return;
+  }
+
+  upgradeFullPage();
+
+  if (tier === 2 && source.supportsRegion) await renderDetail();
+  else hideDetail();
+}
+
+const improveQualityLater = debounce(improveQuality, 220);
 
 // ------------------------------------------
 // Interface
@@ -187,7 +429,6 @@ function updateReadingModeControls() {
 }
 
 function openSettings() {
-  settingsButton.classList.add("is-open");
   settingsOptions.forEach(option => {
     option.checked = option.value === (mangaMode ? "rtl" : "ltr");
   });
@@ -199,7 +440,6 @@ function openSettings() {
 
 function closeSettings() {
   settingsModal.hidden = true;
-  settingsButton.classList.remove("is-open");
 }
 
 // ------------------------------------------
@@ -207,22 +447,21 @@ function closeSettings() {
 // ------------------------------------------
 
 // Pixels reais da área de leitura (o PDF usa isso para escolher a resolução).
-function renderTarget(zoom = 1) {
+function renderTarget() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
   return {
     width: Math.round(viewport.clientWidth * ratio),
-    height: Math.round(viewport.clientHeight * ratio),
-    zoom
+    height: Math.round(viewport.clientHeight * ratio)
   };
 }
 
-function getPageURL(index, qualityZoom = 1) {
+function getPageURL(index) {
   if (pageCache.has(index)) return pageCache.get(index);
 
   const activeSource = source;
 
-  const promise = activeSource.getPage(index, renderTarget(qualityZoom)).then(blob => {
+  const promise = activeSource.getPage(index, renderTarget()).then(blob => {
     const url = URL.createObjectURL(blob);
 
     // O arquivo foi fechado enquanto a página carregava.
@@ -240,35 +479,6 @@ function getPageURL(index, qualityZoom = 1) {
   });
 
   return promise;
-}
-
-// Acima de 350%, o PDF é redesenhado em resolução maior para recuperar nitidez.
-async function rerenderCurrentPdfPage(zoom) {
-  if (!source || source.format !== "pdf" || highResPageIndex === currentIndex) return;
-
-  const index = currentIndex;
-  const token = pageToken;
-  highResPageIndex = index;
-
-  const previous = pageCache.get(index);
-  pageCache.delete(index);
-  previous?.then(url => URL.revokeObjectURL(url), () => {});
-
-  try {
-    const url = await getPageURL(index, Math.max(3.5, zoom));
-    if (token !== pageToken || index !== currentIndex) return;
-
-    pageImage.src = url;
-    if (typeof pageImage.decode === "function") await pageImage.decode();
-    if (token !== pageToken || index !== currentIndex) return;
-
-    fitImage();
-    const transform = gestures.getTransform();
-    pageImage.style.transform = `translate3d(${transform.translateX}px, ${transform.translateY}px, 0) scale(${transform.zoom})`;
-  } catch (error) {
-    if (highResPageIndex === index) highResPageIndex = -1;
-    console.warn("Não foi possível aumentar a resolução da página:", error);
-  }
 }
 
 // Mantém na memória só a página atual e as vizinhas.
@@ -322,13 +532,13 @@ async function showPage(index, direction = 0) {
   if (!source || index < 0 || index >= pageCount) return;
 
   currentIndex = index;
-  highResPageIndex = -1;
   pageToken += 1;
   const token = pageToken;
 
   hideError();
   updateControls();
   setLoading(`Carregando página ${index + 1} de ${pageCount}...`);
+  dropQuality();
   gestures.reset();
 
   try {
@@ -376,23 +586,21 @@ async function showPage(index, direction = 0) {
 // Navegação
 // ------------------------------------------
 
-function goToNextPage(fromEdgeTap = false) {
+function goToNextPage() {
   if (isVertical()) {
     if (currentIndex < pageCount - 1) verticalView.goTo(currentIndex + 1);
     return;
   }
 
-  if (!fromEdgeTap && gestures.getZoom() > 1.05) return;
   if (currentIndex < pageCount - 1) showPage(currentIndex + 1, 1);
 }
 
-function goToPreviousPage(fromEdgeTap = false) {
+function goToPreviousPage() {
   if (isVertical()) {
     if (currentIndex > 0) verticalView.goTo(currentIndex - 1);
     return;
   }
 
-  if (!fromEdgeTap && gestures.getZoom() > 1.05) return;
   if (currentIndex > 0) showPage(currentIndex - 1, -1);
 }
 
@@ -424,6 +632,7 @@ async function startReading(index) {
   container.classList.toggle("layout-vertical", vertical);
   updateReadingModeControls();
 
+  dropQuality();
   gestures.reset();
 
   if (vertical) {
@@ -452,6 +661,7 @@ function resetState() {
 
   verticalView.close();
   verticalScroller.hidden = true;
+  dropQuality();
 
   source?.destroy();
   source = null;

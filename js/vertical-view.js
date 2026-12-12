@@ -1,3 +1,5 @@
+import { tierForZoom } from "./config.js";
+
 // ==========================================
 // LEITOR VERTICAL — páginas empilhadas, com rolagem contínua
 //
@@ -27,7 +29,8 @@ const DOUBLE_TAP_GAP = 280;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 /**
- * fetchPage(index) → Promise<Blob>
+ * fetchPage(index, tier) → Promise<Blob>   (tier 0, 1 ou 2: qualidade pedida pelo zoom)
+ * supportsHiRes() → o arquivo aberto sabe refazer páginas em resolução maior (PDF)
  * onPageChange(index) → página atual mudou (índice a partir de 0)
  * onZoomChange(zoom), onTap() → avisos para o leitor
  */
@@ -35,6 +38,7 @@ export function createVerticalView({
   scroller,
   content,
   fetchPage,
+  supportsHiRes = () => false,
   onPageChange = () => {},
   onZoomChange = () => {},
   onTap = () => {}
@@ -50,6 +54,8 @@ export function createVerticalView({
   let frame = 0;
   let forceNotify = false;
   let lastSize = { width: 0, height: 0 };
+  let desiredTier = 0;
+  let tierTimer = null;
 
   // ------------------------------------------
   // Utilitários de posição
@@ -111,6 +117,8 @@ export function createVerticalView({
     page.url = null;
 
     page.state = "idle";
+    page.tier = 0;
+    page.tierFailed = -1;
     page.el.classList.remove("is-loaded");
   }
 
@@ -129,11 +137,14 @@ export function createVerticalView({
     page.state = "loading";
     inflight += 1;
 
+    // Páginas na tela já nascem no nível de qualidade do zoom atual.
+    const [firstVisible, lastVisible] = visibleRange();
+    const tier = index >= firstVisible && index <= lastVisible ? desiredTier : 0;
+
     let url = null;
 
     try {
-      const requestedZoom = zoom > 3.5 ? zoom : 1;
-      const blob = await fetchPage(index, requestedZoom);
+      const blob = await fetchPage(index, tier);
       if (myGeneration !== generation) return;
 
       url = URL.createObjectURL(blob);
@@ -156,15 +167,15 @@ export function createVerticalView({
 
       // A pessoa já rolou para longe enquanto carregava: descarta.
       const [first, last] = visibleRange();
-      if (!inKeepRange(index, first, last) || (zoom > 3.5 && requestedZoom <= 1)) {
+      if (!inKeepRange(index, first, last)) {
         URL.revokeObjectURL(url);
         page.state = "idle";
-        schedule();
         return;
       }
 
       page.url = url;
       page.img = image;
+      page.tier = tier;
       setRatio(page, image.naturalWidth, image.naturalHeight);
       page.el.classList.remove("has-error");
       page.el.removeAttribute("role");
@@ -183,6 +194,52 @@ export function createVerticalView({
       if (myGeneration === generation) {
         inflight -= 1;
         pump();
+      }
+    }
+  }
+
+  // Refaz uma página já carregada em resolução maior e troca a imagem
+  // (mesma proporção: o tamanho na tela não muda, só a nitidez).
+  async function upgradePage(index, tier) {
+    const page = pages[index];
+    const myGeneration = generation;
+
+    page.upgrading = true;
+    inflight += 1;
+
+    let url = null;
+
+    try {
+      const blob = await fetchPage(index, tier);
+      if (myGeneration !== generation) return;
+
+      url = URL.createObjectURL(blob);
+
+      const image = new Image();
+      image.decoding = "async";
+      image.src = url;
+      await image.decode();
+
+      if (myGeneration !== generation || page.state !== "loaded" || !page.img) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      const previous = page.url;
+      page.img.src = url;
+      page.url = url;
+      page.tier = tier;
+      if (previous) URL.revokeObjectURL(previous);
+    } catch (error) {
+      if (url) URL.revokeObjectURL(url);
+      if (myGeneration === generation) page.tierFailed = tier;
+      console.warn(`Não foi possível refinar a página ${page.number}:`, error);
+    } finally {
+      if (myGeneration === generation) {
+        page.upgrading = false;
+        inflight -= 1;
+        pump();
+        schedule();
       }
     }
   }
@@ -250,7 +307,27 @@ export function createVerticalView({
     for (let i = first - 1; i >= Math.max(0, first - LOAD_BEHIND); i--) wanted.push(i);
 
     for (let i = 0; i < pages.length; i++) {
-      if (pages[i].state === "loaded" && !inKeepRange(i, first, last)) unloadPage(i);
+      const page = pages[i];
+      if (page.state !== "loaded") continue;
+
+      // Páginas em alta resolução só ficam por perto da tela (memória).
+      const farFromScreen = page.tier > 0 && (i < first - 1 || i > last + 1);
+
+      if (!inKeepRange(i, first, last) || farFromScreen) unloadPage(i);
+    }
+
+    // Zoom alto: refaz as páginas visíveis em resolução maior.
+    if (desiredTier > 0) {
+      for (let i = first; i <= last && inflight < MAX_CONCURRENT; i++) {
+        const page = pages[i];
+
+        if (
+          page.state === "loaded" && !page.upgrading &&
+          page.tier < desiredTier && page.tierFailed < desiredTier
+        ) {
+          upgradePage(i, desiredTier);
+        }
+      }
     }
 
     pump();
@@ -276,6 +353,13 @@ export function createVerticalView({
   function applyZoom() {
     content.style.width = zoom === 1 ? "" : `${zoom * 100}%`;
     onZoomChange(zoom);
+
+    // Espera o zoom assentar antes de pedir páginas em resolução maior.
+    clearTimeout(tierTimer);
+    tierTimer = setTimeout(() => {
+      desiredTier = supportsHiRes() ? tierForZoom(zoom) : 0;
+      schedule();
+    }, 250);
   }
 
   // Amplia mantendo o ponto (cx, cy) da tela parado.
@@ -285,20 +369,12 @@ export function createVerticalView({
     const next = clamp(value, MIN_ZOOM, MAX_ZOOM);
     if (Math.abs(next - zoom) < 0.001) return;
 
-    const wasHighZoom = zoom > 3.5;
-    const becomesHighZoom = next > 3.5;
     const ratio = next / zoom;
     const focusX = scroller.scrollLeft + cx;
     const focusY = scroller.scrollTop + cy;
 
     zoom = next;
     applyZoom();
-
-    // Ao ultrapassar 350%, redesenha as páginas visíveis em resolução maior.
-    if (!wasHighZoom && becomesHighZoom) {
-      const [first, last] = visibleRange();
-      for (let i = first; i <= last; i++) unloadPage(i);
-    }
 
     // As alturas acompanham a largura (aspect-ratio), então tudo escala igual.
     scroller.scrollLeft = zoom === 1 ? 0 : focusX * ratio - cx;
@@ -435,6 +511,8 @@ export function createVerticalView({
     cancelAnimationFrame(frame);
     frame = 0;
     clearTimeout(tapTimer);
+    clearTimeout(tierTimer);
+    desiredTier = 0;
     pointers.clear();
     pinch = null;
     down = null;
@@ -466,7 +544,10 @@ export function createVerticalView({
       element.dataset.number = String(i + 1);
       element.style.aspectRatio = DEFAULT_RATIO;
 
-      pages.push({ el: element, img: null, url: null, state: "idle", number: i + 1 });
+      pages.push({
+        el: element, img: null, url: null, state: "idle", number: i + 1,
+        tier: 0, tierFailed: -1, upgrading: false
+      });
       elements.push(element);
     }
 

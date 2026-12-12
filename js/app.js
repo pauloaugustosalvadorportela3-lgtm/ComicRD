@@ -347,7 +347,7 @@ function renderCollection(collection) {
   if (!items.length) {
     noResults.textContent = total
       ? "Nenhum arquivo desta coleção corresponde à busca."
-      : "Esta coleção está vazia. Use “+ Arquivos” para adicionar.";
+      : "Esta coleção está vazia. Use o botão + para adicionar arquivos.";
     noResults.hidden = false;
   } else {
     noResults.hidden = true;
@@ -371,6 +371,8 @@ function render() {
 
   if (collection) renderCollection(collection);
   else renderLibrary();
+
+  updateFabForView();
 
   // Libera as capas de arquivos que não existem mais.
   for (const [id, url] of coverUrls) {
@@ -444,10 +446,14 @@ async function makeCover(source) {
 }
 
 let adding = false;
+let importTarget = null; // coleção que vai receber os próximos arquivos importados
 
-async function addFiles(fileList, targetCollectionId = null) {
+// collectionId: se informado, os arquivos importados já entram nessa coleção.
+async function addFiles(fileList, collectionId = null) {
   const files = [...fileList];
   if (!files.length || adding) return;
+
+  const target = collectionId && findCollection(collectionId) ? collectionId : null;
 
   adding = true;
   document.body.classList.add("busy");
@@ -455,6 +461,7 @@ async function addFiles(fileList, targetCollectionId = null) {
 
   let added = 0;
   let duplicates = 0;
+  let moved = 0;
   const failures = [];
 
   for (const [position, file] of files.entries()) {
@@ -471,16 +478,20 @@ async function addFiles(fileList, targetCollectionId = null) {
       const signature = `${file.name}|${file.size}|${file.lastModified}`;
 
       const existing = books.find(book => book.signature === signature);
+
       if (existing) {
-        if (targetCollectionId && existing.collectionId !== targetCollectionId) {
-          await assignBooks([existing.id], targetCollectionId);
-          existing.collectionId = targetCollectionId;
-          await updateBook(existing.id, { collectionId: targetCollectionId });
-          added += 1;
+        if (target && !existing.collectionId) {
+          // Já estava na biblioteca, solto: só entra na coleção (sem duplicar o arquivo).
+          await assignBooks([existing.id], target);
+          existing.collectionId = target;
+          moved += 1;
           render();
+        } else if (target && existing.collectionId && existing.collectionId !== target) {
+          failures.push(`${file.name} (já está na coleção “${findCollection(existing.collectionId)?.name}”)`);
         } else {
           duplicates += 1;
         }
+
         continue;
       }
 
@@ -500,7 +511,7 @@ async function addFiles(fileList, targetCollectionId = null) {
         addedAt: Date.now(),
         lastRead: 0,
         favorite: false,
-        collectionId: targetCollectionId,
+        collectionId: target,
         cover
       };
 
@@ -523,7 +534,13 @@ async function addFiles(fileList, targetCollectionId = null) {
   document.body.classList.remove("busy");
 
   const parts = [];
-  if (added) parts.push(`${added} adicionado${added > 1 ? "s" : ""}`);
+  if (added) {
+    parts.push(
+      `${added} adicionado${added > 1 ? "s" : ""}` +
+      (target ? ` à coleção “${findCollection(target)?.name}”` : "")
+    );
+  }
+  if (moved) parts.push(`${moved} já existia${moved > 1 ? "m" : ""} na biblioteca e entrou na coleção`);
   if (duplicates) parts.push(`${duplicates} já existia${duplicates > 1 ? "m" : ""}`);
   if (failures.length) parts.push(`falhou: ${failures.join("; ")}`);
 
@@ -829,6 +846,7 @@ collectionModal.addEventListener("click", event => {
 });
 pickerSearch.addEventListener("input", renderPicker);
 
+// Botões do cabeçalho da coleção
 $("collectionRename").addEventListener("click", async () => {
   const collection = findCollection(currentCollectionId);
   if (!collection) return;
@@ -930,7 +948,9 @@ function setFabOpen(open) {
   fabBackdrop.hidden = !open;
   fabButton.setAttribute("aria-expanded", String(open));
   fabButton.classList.toggle("is-open", open);
-  fabButton.setAttribute("aria-label", open ? "Fechar menu" : "Adicionar");
+  fabButton.setAttribute("aria-label", open
+    ? "Fechar menu"
+    : currentCollectionId ? "Adicionar à coleção" : "Adicionar");
 
   // Reinicia a animação de entrada a cada abertura.
   fabMenu.classList.remove("is-entering");
@@ -942,16 +962,34 @@ function setFabOpen(open) {
 
 const isFabOpen = () => !fabMenu.hidden;
 
-fabButton.addEventListener("click", () => {
-  if (currentCollectionId) {
-    fileInput.dataset.targetCollectionId = currentCollectionId;
-    fileInput.click();
-    return;
-  }
+// Na biblioteca: adicionar arquivo / criar coleção.
+// Dentro de uma coleção: só colocar arquivos nela (da biblioteca ou do dispositivo).
+function updateFabForView() {
+  const inCollection = Boolean(currentCollectionId && findCollection(currentCollectionId));
 
+  fabMenu.querySelectorAll("[data-context]").forEach(item => {
+    item.hidden = item.dataset.context !== (inCollection ? "collection" : "library");
+  });
+
+  const libraryItem = fabMenu.querySelector('[data-fab="add-from-library"]');
+  const free = freeBooks().length;
+
+  libraryItem.disabled = free === 0;
+  $("fabLibraryLabel").textContent = free
+    ? `Adicionar da biblioteca (${free})`
+    : "Nenhum arquivo livre na biblioteca";
+
+  fabButton.setAttribute("aria-label", isFabOpen()
+    ? "Fechar menu"
+    : inCollection ? "Adicionar à coleção" : "Adicionar");
+  fabMenu.setAttribute("aria-label", inCollection ? "Adicionar à coleção" : "Adicionar");
+}
+
+fabButton.addEventListener("click", () => {
   const opening = !isFabOpen();
+  if (opening) updateFabForView();
   setFabOpen(opening);
-  if (opening) fabMenu.querySelector(".fab-item")?.focus({ preventScroll: true });
+  if (opening) fabMenu.querySelector(".fab-item:not([hidden]):not(:disabled)")?.focus({ preventScroll: true });
 });
 
 fabBackdrop.addEventListener("click", () => setFabOpen(false));
@@ -962,25 +1000,40 @@ fabMenu.addEventListener("click", event => {
 
   setFabOpen(false);
 
-  if (item.dataset.fab === "add-file") {
-    delete fileInput.dataset.targetCollectionId;
-    fileInput.click();
-  } else {
-    openCollectionDialog({ mode: "create" });
+  switch (item.dataset.fab) {
+    case "add-file":
+      importTarget = null;
+      fileInput.click();
+      break;
+
+    case "import-device":
+      importTarget = currentCollectionId;
+      fileInput.click();
+      break;
+
+    case "add-from-library":
+      if (currentCollectionId) {
+        openCollectionDialog({ mode: "add", collectionId: currentCollectionId });
+      }
+      break;
+
+    default:
+      openCollectionDialog({ mode: "create" });
   }
 });
 
 document.querySelectorAll("[data-add]").forEach(button => {
   button.addEventListener("click", () => {
-    delete fileInput.dataset.targetCollectionId;
+    importTarget = null;
     fileInput.click();
   });
 });
 
 fileInput.addEventListener("change", () => {
-  const targetCollectionId = fileInput.dataset.targetCollectionId || null;
-  delete fileInput.dataset.targetCollectionId;
-  addFiles(fileInput.files, targetCollectionId).finally(() => { fileInput.value = ""; });
+  const target = importTarget;
+  importTarget = null;
+
+  addFiles(fileInput.files, target).finally(() => { fileInput.value = ""; });
 });
 
 // ------------------------------------------
@@ -1012,7 +1065,8 @@ window.addEventListener("drop", event => {
   event.preventDefault();
   dragDepth = 0;
   dropOverlay.hidden = true;
-  addFiles(event.dataTransfer.files);
+  // Soltar arquivos dentro de uma coleção importa direto para ela.
+  addFiles(event.dataTransfer.files, currentCollectionId);
 });
 
 // ------------------------------------------
