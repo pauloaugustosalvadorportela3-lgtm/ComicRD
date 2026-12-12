@@ -47,7 +47,14 @@ npx serve .
 
 ou `python3 -m http.server 8000` e abra `http://localhost:8000`.
 
-**Antes de abrir CBR/CB7:** copie a pasta `vendor/libarchive` do QuadrinhosGST para cá (ela precisa conter `worker-bundle.js`). Sem ela, CBZ e PDF funcionam, mas CBR/CB7 não.
+**CBR e CB7 precisam de `vendor/libarchive/worker-bundle.js` e `libarchive.wasm`.** Eles não vêm no projeto. Para colocá-los:
+
+```
+npm install
+npm run vendor:libarchive
+```
+
+e envie a pasta `vendor/libarchive` para o GitHub (o site publicado precisa dela; o APK a recebe sozinho, porque o workflow roda o mesmo script). Também serve copiar a pasta que já funciona no QuadrinhosGST. Sem esses arquivos, CBZ e PDF funcionam normalmente.
 
 CBR, CB7 e PDF baixam suas bibliotecas de um CDN (esm.sh e jsDelivr) na primeira vez que são usados; depois o service worker as guarda em cache.
 
@@ -90,3 +97,11 @@ O fluxo é o mesmo do QuadrinhosGST: envie o projeto para o GitHub e rode **Acti
 
 ### Dados existentes
 O banco subiu da versão 1 para a 2 apenas **acrescentando** as lojas `collections` e `stats`. Livros, arquivos, capas, favoritos e progresso não são alterados nem apagados. Arquivos antigos não têm coleção e continuam na biblioteca principal.
+
+
+## Melhorias desta rodada
+
+- **PDF mais nítido ao ampliar.** Até 200%: página inteira em resolução 2× da tela. Acima de 200%: a página é refeita em resolução 3,5×. Acima de 350% (leitor horizontal): a parte visível é refeita na resolução exata da tela e de novo a cada zoom ou movimento relevante, então fica nítida em qualquer ampliação sem gastar memória com a página inteira. No leitor vertical, acima de 350% as páginas visíveis são refeitas em resolução 4×. CBZ, CBR e CB7 já usam a imagem original, então não precisam disso.
+- **Toque nas extremidades vira a página mesmo com zoom** (no leitor horizontal; a próxima página abre em 100%). Toque no centro continua escondendo os controles e toque duplo continua alternando o zoom.
+- **Ícone de configurações do leitor** refeito (engrenagem completa).
+- **O botão + dentro de uma coleção** só coloca arquivos nela: *Importar do dispositivo* (o arquivo novo já entra na coleção; se já existir solto na biblioteca, apenas é movido, sem duplicar; se estiver em outra coleção, não é puxado e o aviso diz onde está) e *Adicionar da biblioteca* (arquivos já importados e sem coleção). O botão "+ Arquivos" do cabeçalho da coleção foi removido. Arrastar arquivos para uma coleção aberta (computador) também importa direto para ela.

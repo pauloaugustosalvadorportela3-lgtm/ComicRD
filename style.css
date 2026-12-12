@@ -975,3 +975,19 @@ body.modal-open .fab-backdrop { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .fab, .fab svg, .fab-menu.is-entering, .dialog, .bar-fill { animation: none; transition: none; }
 }
+
+
+/* ---------- Camada de detalhe (PDF com zoom acima de 350%) ---------- */
+
+.reader-detail {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.fab-item:disabled { opacity: .45; cursor: not-allowed; }
+.fab-item:disabled:hover { border-color: var(--border); }

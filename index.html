@@ -101,14 +101,29 @@
 
   <div class="fab-wrap" id="fabWrap">
     <div class="fab-menu" id="fabMenu" role="menu" aria-label="Adicionar" hidden>
-      <button class="fab-item" type="button" role="menuitem" data-fab="new-collection">
+      <!-- Dentro de uma coleção: só opções que colocam arquivos nela -->
+      <button class="fab-item" type="button" role="menuitem" data-fab="import-device" data-context="collection" hidden>
+        <span class="fab-item-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+        </span>
+        <span>Importar do dispositivo</span>
+      </button>
+
+      <button class="fab-item" type="button" role="menuitem" data-fab="add-from-library" data-context="collection" hidden>
+        <span class="fab-item-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H9v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M9 4h4.5A1.5 1.5 0 0 1 15 5.5V20H9M15 8h3.5A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5H15"/></svg>
+        </span>
+        <span id="fabLibraryLabel">Adicionar da biblioteca</span>
+      </button>
+
+      <button class="fab-item" type="button" role="menuitem" data-fab="new-collection" data-context="library">
         <span class="fab-item-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/><path d="M12 11.5v5M9.5 14h5"/></svg>
         </span>
         <span>Criar coleção</span>
       </button>
 
-      <button class="fab-item" type="button" role="menuitem" data-fab="add-file">
+      <button class="fab-item" type="button" role="menuitem" data-fab="add-file" data-context="library">
         <span class="fab-item-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v12.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5v-15A1.5 1.5 0 0 1 7.5 3Z"/><path d="M14 3v4h4M12 11v6M9 14h6"/></svg>
         </span>
@@ -202,6 +217,7 @@
         <p class="reader-error" id="readerError" role="alert" hidden></p>
 
         <img id="readerImage" class="reader-image" alt="Página" draggable="false" hidden>
+        <img id="readerDetail" class="reader-detail" alt="" aria-hidden="true" draggable="false" hidden>
       </div>
 
       <div class="reader-progress-wrap" id="readerProgressWrap">
@@ -234,7 +250,7 @@
 
           <button class="icon-btn" id="settingsBtn" type="button"
             aria-label="Configurações de leitura" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.7 2.1 1.8.8 2-.9 2.8 2.8-.9 2 .8 1.8 2.1.7v4l-2.1.7-.8 1.8.9 2-2.8 2.8-2-.9-1.8.8L14 22h-4l-.7-2.1-1.8-.8-2 .9-2.8-2.8.9-2-.8-1.8L1 15v-4l2.1-.7.8-1.8-.9-2 2.8-2.8 2 .9 1.8-.8Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
       </div>

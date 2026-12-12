@@ -25,7 +25,8 @@ const APP_SHELL = [
   "./js/sources/zip.js",
   "./js/sources/archive.js",
   "./js/sources/pdf.js",
-  "./vendor/libarchive/worker-bundle.js"
+  "./vendor/libarchive/worker-bundle.js",
+  "./vendor/libarchive/libarchive.wasm"
 ];
 
 const CDN_HOSTS = [
