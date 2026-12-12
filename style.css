@@ -1609,15 +1609,21 @@ body[data-theme="light"] .header > .icon-btn {
     border-radius: 13px;
   }
 }
-.header > .icon-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
+.header > #settingsPageBtn,
+.header > #statsBtn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative;
 }
 
-.header > .icon-btn svg {
-  display: block;
+.header > #settingsPageBtn svg,
+.header > #statsBtn svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 23px;
+  height: 23px;
+  transform: translate(-50%, -50%);
   margin: 0;
-  flex: 0 0 23px;
-}
+  }
