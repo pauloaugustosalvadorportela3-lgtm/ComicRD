@@ -1,14 +1,16 @@
 // ==========================================
 // LEITOR DE PDF — via pdf.js
-// Cada página vira uma imagem em resolução um pouco acima da tela,
-// o que deixa o zoom nítido sem estourar a memória.
+// Cada página vira uma imagem em resolução um pouco acima da tela. Ao ampliar,
+// o leitor pede a mesma página em resolução maior (getPage com "boost") e,
+// em zoom muito alto, só a parte visível (getRegion), sempre dentro de um
+// limite de pixels para não estourar a memória do celular.
 // ==========================================
 
 import { PDFJS_URL, PDFJS_WORKER_URL } from "../config.js";
 
-const ZOOM_HEADROOM = 2;      // resolução extra para ampliar
-const MAX_SIDE = 4096;        // px
-const MAX_PIXELS = 16_000_000;
+const BASE_BOOST = 2;         // resolução extra padrão (zoom até 200%)
+const MAX_SIDE = 8192;        // px
+const MAX_PIXELS = (navigator.deviceMemory || 4) <= 2 ? 10_000_000 : 20_000_000;
 
 let pdfjsPromise = null;
 
@@ -64,7 +66,12 @@ export async function openPdf(file, onStatus = () => {}) {
     format: "pdf",
     pageCount: pdf.numPages,
 
-    // target = tamanho da área de leitura em pixels reais da tela.
+    // Este formato sabe refazer a página em resolução maior e por região.
+    supportsHiRes: true,
+    supportsRegion: true,
+
+    // target = tamanho da área de leitura em pixels reais da tela;
+    // target.boost = quantas vezes essa resolução (padrão: 2).
     async getPage(index, target = {}) {
       const page = await pdf.getPage(index + 1);
 
@@ -72,9 +79,9 @@ export async function openPdf(file, onStatus = () => {}) {
         const base = page.getViewport({ scale: 1 });
         const targetWidth = target.width || 1200;
         const targetHeight = target.height || 1600;
-        const zoomQuality = Math.max(1, Number(target.zoom) || 1);
 
-        let scale = Math.min(targetWidth / base.width, targetHeight / base.height) * ZOOM_HEADROOM * zoomQuality;
+        let scale = Math.min(targetWidth / base.width, targetHeight / base.height) *
+          (target.boost || BASE_BOOST);
         scale = Math.min(
           scale,
           MAX_SIDE / Math.max(base.width, base.height),
@@ -89,6 +96,46 @@ export async function openPdf(file, onStatus = () => {}) {
 
         const context = canvas.getContext("2d", { alpha: false });
         await page.render({ canvasContext: context, viewport }).promise;
+
+        const blob = await canvasToBlob(canvas);
+        canvas.width = 0;
+        canvas.height = 0;
+
+        return blob;
+      } finally {
+        page.cleanup();
+      }
+    },
+
+    // Desenha só um retângulo da página (frações de 0 a 1), com
+    // pixelWidth × pixelHeight pixels: nitidez total em qualquer zoom.
+    async getRegion(index, region) {
+      const page = await pdf.getPage(index + 1);
+
+      try {
+        const base = page.getViewport({ scale: 1 });
+
+        let pixelWidth = Math.max(1, Math.round(region.pixelWidth));
+        let pixelHeight = Math.max(1, Math.round(region.pixelHeight));
+        const shrink = Math.min(1, Math.sqrt(MAX_PIXELS / (pixelWidth * pixelHeight)));
+
+        pixelWidth = Math.max(1, Math.round(pixelWidth * shrink));
+        pixelHeight = Math.max(1, Math.round(pixelHeight * shrink));
+
+        // Pixels por unidade do PDF para que a região caiba exatamente no canvas.
+        const scale = pixelWidth / (region.width * base.width);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+
+        const context = canvas.getContext("2d", { alpha: false });
+        await page.render({
+          canvasContext: context,
+          viewport,
+          transform: [1, 0, 0, 1, -region.x * viewport.width, -region.y * viewport.height]
+        }).promise;
 
         const blob = await canvasToBlob(canvas);
         canvas.width = 0;
