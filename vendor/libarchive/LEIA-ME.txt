@@ -1,3 +1,4 @@
-Coloque aqui os arquivos do libarchive.js (versão 2.0.2), incluindo worker-bundle.js.
-Use a mesma pasta vendor/libarchive que já funciona no QuadrinhosGST.
-Sem ela, CBZ e PDF funcionam normalmente, mas CBR e CB7 não abrem.
+A pasta é preenchida automaticamente por scripts/prepare-assets.mjs.
+A dependência libarchive.js 2.0.2 é instalada pelo npm e toda a pasta dist é copiada
+para cá, incluindo worker-bundle.js e eventuais arquivos auxiliares/WASM.
+Não substitua o worker por um arquivo vazio ou por código improvisado.
