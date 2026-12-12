@@ -45,3 +45,25 @@ export function setReadingMode(mode) {
     // sem armazenamento: a escolha vale só até fechar o app
   }
 }
+
+// ------------------------------------------
+// Modo de leitura: "horizontal" (uma página por vez) ou "vertical" (rolagem)
+// ------------------------------------------
+
+const LAYOUT_KEY = `${STORAGE_PREFIX}-layout-mode`;
+
+export function getLayoutMode() {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "vertical" ? "vertical" : "horizontal";
+  } catch (_) {
+    return "horizontal";
+  }
+}
+
+export function setLayoutMode(mode) {
+  try {
+    localStorage.setItem(LAYOUT_KEY, mode === "vertical" ? "vertical" : "horizontal");
+  } catch (_) {
+    // sem armazenamento: a escolha vale só até fechar o app
+  }
+}

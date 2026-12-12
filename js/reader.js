@@ -5,8 +5,14 @@
 
 import { debounce, formatFileSize, trapFocus } from "./utils.js";
 import { createViewerGestures } from "./gestures.js";
+import { createVerticalView } from "./vertical-view.js";
 import { FORMAT_LABELS, openSource } from "./sources/index.js";
-import { getReadingMode, setReadingMode } from "./store.js";
+import {
+  getLayoutMode,
+  getReadingMode,
+  setLayoutMode,
+  setReadingMode
+} from "./store.js";
 
 const $ = id => document.getElementById(id);
 
@@ -35,6 +41,9 @@ const settingsModal = $("readingSettings");
 const settingsApply = $("settingsApply");
 const settingsCancel = $("settingsCancel");
 const settingsOptions = [...document.querySelectorAll('input[name="readingMode"]')];
+const layoutOptions = [...document.querySelectorAll('input[name="layoutMode"]')];
+const verticalScroller = $("verticalScroller");
+const verticalContent = $("verticalContent");
 
 // ------------------------------------------
 // Estado
@@ -48,6 +57,9 @@ let pageToken = 0;
 let releaseFocusTrap = null;
 let session = { onPageChange: null, onClose: null };
 let mangaMode = getReadingMode() === "rtl";
+let layoutMode = getLayoutMode(); // "horizontal" | "vertical"
+
+const isVertical = () => layoutMode === "vertical";
 
 // índice da página → Promise<endereço da imagem>
 const pageCache = new Map();
@@ -66,7 +78,7 @@ function applyTransform(zoom, translateX, translateY) {
 
 const gestures = createViewerGestures({
   viewport,
-  isActive: () => !modal.hidden && !pageImage.hidden,
+  isActive: () => !modal.hidden && !pageImage.hidden && !isVertical(),
   // offsetLeft/Top não mudam com o zoom: é a posição "sem transformação".
   getBase: () => ({
     left: pageImage.offsetLeft,
@@ -93,6 +105,37 @@ const gestures = createViewerGestures({
     else goToPreviousPage();
   }
 });
+
+// ------------------------------------------
+// Leitor vertical
+// ------------------------------------------
+
+const verticalView = createVerticalView({
+  scroller: verticalScroller,
+  content: verticalContent,
+  fetchPage: index => source
+    ? source.getPage(index, verticalTarget())
+    : Promise.reject(new Error("arquivo fechado")),
+  onPageChange: index => {
+    currentIndex = index;
+    updateControls();
+    session.onPageChange?.(index + 1, pageCount);
+  },
+  onZoomChange: zoom => {
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+  },
+  onTap: () => container.classList.toggle("immersive")
+});
+
+// No modo vertical a página ocupa a largura toda; a altura é livre.
+function verticalTarget() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+
+  return {
+    width: Math.round(verticalScroller.clientWidth * ratio),
+    height: 8192
+  };
+}
 
 // ------------------------------------------
 // Interface
@@ -129,16 +172,23 @@ function updateControls() {
 }
 
 function updateReadingModeControls() {
-  previousButton.textContent = mangaMode ? "›" : "‹";
-  nextButton.textContent = mangaMode ? "‹" : "›";
-  progressWrap.classList.toggle("is-rtl", mangaMode);
-  settingsButton.classList.toggle("is-active", mangaMode);
-  settingsButton.setAttribute("aria-pressed", String(mangaMode));
+  const rtl = mangaMode && !isVertical();
+
+  previousButton.textContent = isVertical() ? "↑" : (rtl ? "›" : "‹");
+  nextButton.textContent = isVertical() ? "↓" : (rtl ? "‹" : "›");
+  progressWrap.classList.toggle("is-rtl", rtl);
+
+  const customized = mangaMode || isVertical();
+  settingsButton.classList.toggle("is-active", customized);
+  settingsButton.setAttribute("aria-pressed", String(customized));
 }
 
 function openSettings() {
   settingsOptions.forEach(option => {
     option.checked = option.value === (mangaMode ? "rtl" : "ltr");
+  });
+  layoutOptions.forEach(option => {
+    option.checked = option.value === layoutMode;
   });
   settingsModal.hidden = false;
 }
@@ -291,11 +341,21 @@ async function showPage(index, direction = 0) {
 // ------------------------------------------
 
 function goToNextPage() {
+  if (isVertical()) {
+    if (currentIndex < pageCount - 1) verticalView.goTo(currentIndex + 1);
+    return;
+  }
+
   if (gestures.getZoom() > 1.05) return;
   if (currentIndex < pageCount - 1) showPage(currentIndex + 1, 1);
 }
 
 function goToPreviousPage() {
+  if (isVertical()) {
+    if (currentIndex > 0) verticalView.goTo(currentIndex - 1);
+    return;
+  }
+
   if (gestures.getZoom() > 1.05) return;
   if (currentIndex > 0) showPage(currentIndex - 1, -1);
 }
@@ -304,7 +364,46 @@ function goToPage(page) {
   if (!pageCount) return;
 
   const index = Math.min(pageCount - 1, Math.max(0, Math.floor(page) - 1));
+
+  if (isVertical()) {
+    verticalView.goTo(index);
+    return;
+  }
+
   showPage(index, index >= currentIndex ? 1 : -1);
+}
+
+// ------------------------------------------
+// Iniciar / trocar de modo (a página atual é sempre preservada)
+// ------------------------------------------
+
+async function startReading(index) {
+  pageToken += 1; // cancela carregamentos do modo horizontal em andamento
+  currentIndex = index;
+
+  const vertical = isVertical();
+
+  verticalScroller.hidden = !vertical;
+  viewport.style.touchAction = vertical ? "auto" : "none";
+  container.classList.toggle("layout-vertical", vertical);
+  updateReadingModeControls();
+
+  gestures.reset();
+
+  if (vertical) {
+    clearCache();
+    pageImage.removeAttribute("src");
+    pageImage.hidden = true;
+    loadingElement.hidden = true;
+    hideError();
+
+    verticalView.open(pageCount, index);
+  } else {
+    verticalView.close();
+    await showPage(index, 1);
+  }
+
+  updateControls();
 }
 
 // ------------------------------------------
@@ -314,6 +413,9 @@ function goToPage(page) {
 function resetState() {
   openToken += 1;
   pageToken += 1;
+
+  verticalView.close();
+  verticalScroller.hidden = true;
 
   source?.destroy();
   source = null;
@@ -389,6 +491,7 @@ export async function openReader({
 
   session = { onPageChange, onClose };
   mangaMode = getReadingMode() === "rtl";
+  layoutMode = getLayoutMode();
   updateReadingModeControls();
 
   titleElement.textContent = title || file.name || "Leitor";
@@ -431,7 +534,7 @@ export async function openReader({
       Math.max(0, Math.floor(Number(startPage) || 1) - 1)
     );
 
-    await showPage(startIndex, 1);
+    await startReading(startIndex);
   } catch (error) {
     if (myOpen !== openToken) return;
 
@@ -448,13 +551,13 @@ closeButton.addEventListener("click", closeReader);
 previousButton.addEventListener("click", goToPreviousPage);
 nextButton.addEventListener("click", goToNextPage);
 
-zoomOutButton.addEventListener("click", () => {
-  gestures.setZoom(gestures.getZoom() - 0.5);
-});
+function stepZoom(delta) {
+  if (isVertical()) verticalView.setZoom(verticalView.getZoom() + delta);
+  else gestures.setZoom(gestures.getZoom() + delta);
+}
 
-zoomInButton.addEventListener("click", () => {
-  gestures.setZoom(gestures.getZoom() + 0.5);
-});
+zoomOutButton.addEventListener("click", () => stepZoom(-0.5));
+zoomInButton.addEventListener("click", () => stepZoom(0.5));
 
 pageInput.addEventListener("change", () => {
   const requested = Number(pageInput.value);
@@ -470,12 +573,25 @@ settingsModal.addEventListener("click", event => {
 
 settingsApply.addEventListener("click", () => {
   const selected = settingsOptions.find(option => option.checked);
-  if (!selected) return;
+  const selectedLayout = layoutOptions.find(option => option.checked);
 
-  mangaMode = selected.value === "rtl";
-  setReadingMode(selected.value);
+  if (selected) {
+    mangaMode = selected.value === "rtl";
+    setReadingMode(selected.value);
+  }
+
+  const layoutChanged = selectedLayout && selectedLayout.value !== layoutMode;
+
+  if (selectedLayout) {
+    layoutMode = selectedLayout.value;
+    setLayoutMode(layoutMode);
+  }
+
   updateReadingModeControls();
   closeSettings();
+
+  // Troca de modo: continua na mesma página, sem mexer no progresso salvo.
+  if (layoutChanged && source) startReading(currentIndex);
 });
 
 async function toggleFullscreen() {
@@ -493,6 +609,7 @@ document.addEventListener("keydown", event => {
   if (modal.hidden) return;
 
   if (event.key === "Escape") {
+    event.preventDefault(); // avisa a biblioteca que o Esc já foi usado aqui
     if (!settingsModal.hidden) closeSettings();
     else closeReader();
     return;
@@ -501,23 +618,47 @@ document.addEventListener("keydown", event => {
   // Não rouba as teclas enquanto a pessoa digita o número da página.
   if (event.target === pageInput || !settingsModal.hidden) return;
 
-  const forward = mangaMode ? "ArrowLeft" : "ArrowRight";
-  const backward = mangaMode ? "ArrowRight" : "ArrowLeft";
+  if (isVertical()) {
+    const step = verticalScroller.clientHeight * 0.9;
 
-  if (event.key === forward || event.key === "PageDown" || event.key === " ") {
-    event.preventDefault();
-    goToNextPage();
-  } else if (event.key === backward || event.key === "PageUp") {
-    event.preventDefault();
-    goToPreviousPage();
-  } else if (event.key === "Home") {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      verticalScroller.scrollBy({ top: 80 });
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      verticalScroller.scrollBy({ top: -80 });
+    } else if (event.key === "ArrowRight") {
+      verticalScroller.scrollBy({ left: 80 });
+    } else if (event.key === "ArrowLeft") {
+      verticalScroller.scrollBy({ left: -80 });
+    } else if (event.key === "PageDown" || event.key === " ") {
+      event.preventDefault();
+      verticalScroller.scrollBy({ top: step });
+    } else if (event.key === "PageUp") {
+      event.preventDefault();
+      verticalScroller.scrollBy({ top: -step });
+    }
+  } else {
+    const forward = mangaMode ? "ArrowLeft" : "ArrowRight";
+    const backward = mangaMode ? "ArrowRight" : "ArrowLeft";
+
+    if (event.key === forward || event.key === "PageDown" || event.key === " ") {
+      event.preventDefault();
+      goToNextPage();
+    } else if (event.key === backward || event.key === "PageUp") {
+      event.preventDefault();
+      goToPreviousPage();
+    }
+  }
+
+  if (event.key === "Home") {
     goToPage(1);
   } else if (event.key === "End") {
     goToPage(pageCount);
   } else if (event.key === "+" || event.key === "=") {
-    gestures.setZoom(gestures.getZoom() + 0.5);
+    stepZoom(0.5);
   } else if (event.key === "-") {
-    gestures.setZoom(gestures.getZoom() - 0.5);
+    stepZoom(-0.5);
   } else if (event.key.toLowerCase() === "f") {
     toggleFullscreen();
   }
@@ -526,7 +667,14 @@ document.addEventListener("keydown", event => {
 // Reencaixa a página ao girar o celular, entrar em tela cheia
 // ou esconder/mostrar os controles.
 new ResizeObserver(debounce(() => {
-  if (modal.hidden || !pageImage.naturalWidth) return;
+  if (modal.hidden) return;
+
+  if (isVertical()) {
+    verticalView.handleResize();
+    return;
+  }
+
+  if (!pageImage.naturalWidth) return;
 
   fitImage();
   gestures.reset();

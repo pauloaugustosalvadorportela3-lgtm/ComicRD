@@ -1,25 +1,57 @@
 // ==========================================
 // BIBLIOTECA LOCAL (IndexedDB)
-// "books" guarda os dados e a capa; "files" guarda o arquivo em si.
+//   books        dados do arquivo + capa (+ collectionId, se estiver numa coleção)
+//   files        o arquivo em si (nunca é copiado ao mover para uma coleção)
+//   collections  nome e ordenação de cada coleção
+//   stats        estatísticas de leitura, um registro por dia
+//
+// Versão 2 só ACRESCENTA lojas novas; nada do que existia na versão 1
+// (livros, arquivos, capas, favoritos) é alterado ou apagado.
 // ==========================================
 
 import { STORAGE_PREFIX } from "./config.js";
 
 const DB_NAME = `${STORAGE_PREFIX}-library`;
+const DB_VERSION = 2;
 let dbPromise = null;
 
 function openDB() {
   if (!dbPromise) {
     dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onupgradeneeded = () => {
         const db = request.result;
-        db.createObjectStore("books", { keyPath: "id" });
-        db.createObjectStore("files");
+
+        if (!db.objectStoreNames.contains("books")) {
+          db.createObjectStore("books", { keyPath: "id" });
+        }
+
+        if (!db.objectStoreNames.contains("files")) {
+          db.createObjectStore("files");
+        }
+
+        if (!db.objectStoreNames.contains("collections")) {
+          db.createObjectStore("collections", { keyPath: "id" });
+        }
+
+        if (!db.objectStoreNames.contains("stats")) {
+          db.createObjectStore("stats", { keyPath: "date" });
+        }
       };
 
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+
+        // Outra aba pediu uma versão mais nova: libera o banco para ela.
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+
+        resolve(db);
+      };
+
       request.onerror = () => {
         dbPromise = null;
         reject(request.error);
@@ -53,6 +85,10 @@ async function withTransaction(storeNames, mode, work) {
   });
 }
 
+// ------------------------------------------
+// Arquivos
+// ------------------------------------------
+
 export function listBooks() {
   return withTransaction(["books"], "readonly", books => books.getAll());
 }
@@ -83,4 +119,112 @@ export function deleteBook(id) {
     books.delete(id);
     files.delete(id);
   });
+}
+
+// ------------------------------------------
+// Coleções
+// Um arquivo pertence a no máximo uma coleção (book.collectionId), então
+// não existe lista paralela que possa duplicar ou ficar quebrada.
+// ------------------------------------------
+
+export function listCollections() {
+  return withTransaction(["collections"], "readonly", store => store.getAll());
+}
+
+// Cria ou atualiza a coleção e (opcionalmente) coloca arquivos nela,
+// tudo na mesma transação: ou grava tudo, ou nada.
+export function saveCollection(collection, bookIds = []) {
+  return withTransaction(["collections", "books"], "readwrite", (collections, books) => {
+    collections.put(collection);
+
+    for (const id of bookIds) {
+      const request = books.get(id);
+
+      request.onsuccess = () => {
+        if (request.result) {
+          books.put({ ...request.result, collectionId: collection.id });
+        }
+      };
+    }
+  });
+}
+
+// collectionId = null tira os arquivos da coleção (o arquivo em si não é tocado).
+export function assignBooks(bookIds, collectionId) {
+  return withTransaction(["collections", "books"], "readwrite", (collections, books) => {
+    const apply = () => {
+      for (const id of bookIds) {
+        const request = books.get(id);
+
+        request.onsuccess = () => {
+          if (request.result) {
+            books.put({ ...request.result, collectionId });
+          }
+        };
+      }
+    };
+
+    if (collectionId === null) {
+      apply();
+      return;
+    }
+
+    // Só associa se a coleção realmente existe (evita referência quebrada).
+    const check = collections.get(collectionId);
+    check.onsuccess = () => { if (check.result) apply(); };
+  });
+}
+
+// Apaga só a coleção; os arquivos voltam para a biblioteca principal.
+export function deleteCollection(id) {
+  return withTransaction(["collections", "books"], "readwrite", (collections, books) => {
+    collections.delete(id);
+
+    const cursorRequest = books.openCursor();
+
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+
+      if (cursor.value.collectionId === id) {
+        cursor.update({ ...cursor.value, collectionId: null });
+      }
+
+      cursor.continue();
+    };
+  });
+}
+
+// ------------------------------------------
+// Estatísticas (um registro por dia: { date, pages, seconds, seen })
+// ------------------------------------------
+
+export function listStats() {
+  return withTransaction(["stats"], "readonly", store => store.getAll());
+}
+
+// Soma segundos e páginas de forma atômica. "pageKeys" identifica cada página
+// (livro + índice): a mesma página no mesmo dia nunca conta duas vezes.
+export function addStats(date, seconds, pageKeys) {
+  return withTransaction(["stats"], "readwrite", store => {
+    const request = store.get(date);
+
+    request.onsuccess = () => {
+      const record = request.result || { date, pages: 0, seconds: 0, seen: [] };
+      const seen = new Set(record.seen || []);
+
+      for (const key of pageKeys) seen.add(key);
+
+      store.put({
+        date,
+        seconds: (record.seconds || 0) + seconds,
+        pages: record.seen ? seen.size : (record.pages || 0) + pageKeys.length,
+        seen: [...seen]
+      });
+    };
+  });
+}
+
+export function putStats(record) {
+  return withTransaction(["stats"], "readwrite", store => store.put(record));
 }
