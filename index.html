@@ -37,27 +37,18 @@
   <main class="page">
 
     <section class="collection-header" id="collectionHeader" hidden>
-      <button class="back-btn" id="collectionBack" type="button">← Biblioteca</button>
+      <div class="collection-topbar">
+        <button class="back-btn" id="collectionBack" type="button" aria-label="Voltar para a biblioteca">←</button>
+
+        <button class="icon-btn collection-menu-btn" id="collectionMenuBtn" type="button"
+          aria-label="Mais opções da coleção" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="2" fill="currentColor" stroke="none"/></svg>
+        </button>
+      </div>
 
       <div class="collection-title">
         <h1 id="collectionTitle"></h1>
         <p id="collectionCount"></p>
-      </div>
-
-      <div class="collection-tools">
-        <label class="sort-field">
-          <span>Ordenar por:</span>
-          <select class="select" id="collectionSort">
-            <option value="az">A–Z</option>
-            <option value="za">Z–A</option>
-            <option value="fav">Favoritos</option>
-          </select>
-        </label>
-
-        <div class="collection-actions">
-          <button class="btn btn-small btn-aqua" type="button" id="collectionRename">Renomear</button>
-          <button class="btn btn-small btn-danger" type="button" id="collectionDelete">Excluir</button>
-        </div>
       </div>
     </section>
 
@@ -65,6 +56,17 @@
       <input class="search" id="searchInput" type="search"
         placeholder="Buscar arquivos e coleções" aria-label="Buscar arquivos e coleções"
         autocomplete="off">
+    </div>
+
+    <div class="collection-sort" id="collectionSortRow" hidden>
+      <label class="sort-field">
+        <span>Ordenar por:</span>
+        <select class="select" id="collectionSort">
+          <option value="az">A–Z</option>
+          <option value="za">Z–A</option>
+          <option value="fav">Favoritos</option>
+        </select>
+      </label>
     </div>
 
     <section class="stats-preview" id="statsPreview" hidden aria-label="Resumo das estatísticas de leitura">
