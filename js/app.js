@@ -53,6 +53,7 @@ const collectionHeader = $("collectionHeader");
 const collectionTitle = $("collectionTitle");
 const collectionCount = $("collectionCount");
 const collectionSort = $("collectionSort");
+const collectionSortRow = $("collectionSortRow");
 
 let books = [];
 let collections = [];
@@ -211,6 +212,12 @@ function libraryItems() {
 // Cartões
 // ------------------------------------------
 
+const DOTS_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>`;
+
+const menuButtonHTML = label => `
+  <button type="button" class="card-menu-btn" data-action="menu"
+    aria-haspopup="menu" aria-expanded="false" aria-label="${label}">${DOTS_ICON}</button>`;
+
 function bookCardHTML(book, { collection = null, insideCollection = false } = {}) {
   const title = escapeHTML(book.title);
   const label = FORMAT_LABELS[book.format] || "";
@@ -269,6 +276,7 @@ function bookCardHTML(book, { collection = null, insideCollection = false } = {}
           <button type="button" data-action="rename" class="act-rename">Renomear</button>
           <button type="button" data-action="delete" class="act-delete">Excluir</button>
           ${removeButton}
+          ${menuButtonHTML(`Mais opções de ${title}`)}
         </div>
       </div>
     </article>`;
@@ -296,7 +304,10 @@ function collectionCardHTML(collection) {
 
       <div class="card-body">
         <h3 class="card-title" title="${name}">${name}</h3>
-        <p class="card-meta">${count} ${count === 1 ? "arquivo" : "arquivos"}</p>
+        <div class="card-foot">
+          <p class="card-meta">${count} ${count === 1 ? "arquivo" : "arquivos"}</p>
+          ${menuButtonHTML(`Mais opções da coleção ${name}`)}
+        </div>
       </div>
     </article>`;
 }
@@ -369,6 +380,7 @@ function render() {
   searchDock.hidden = !hasAnything;
   statsPreview.hidden = !hasAnything || Boolean(collection);
   collectionHeader.hidden = !collection;
+  collectionSortRow.hidden = !collection;
   sortSelect.hidden = Boolean(collection);
   searchInput.placeholder = collection
     ? "Buscar nesta coleção"
@@ -418,6 +430,8 @@ function leaveCollection() {
 }
 
 window.addEventListener("popstate", event => {
+  closeCardMenu({ restoreFocus: false });
+
   const id = event.state?.collection || null;
 
   currentCollectionId = id && findCollection(id) ? id : null;
@@ -648,6 +662,11 @@ grid.addEventListener("click", event => {
 
   const action = button.dataset.action;
 
+  if (action === "menu") {
+    openMenuForCard(button.closest(".card"), { el: button });
+    return;
+  }
+
   if (action === "open-collection") {
     const id = button.closest("[data-collection-id]")?.dataset.collectionId;
     if (id) openCollection(id);
@@ -685,7 +704,7 @@ const pickerSearch = $("pickerSearch");
 const pickerList = $("pickerList");
 const pickerEmpty = $("pickerEmpty");
 
-let collectionDialog = null; // { mode: "create" | "add", collectionId }
+let collectionDialog = null; // { mode: "create" | "add", collectionId, preselect? }
 let releaseDialogFocus = null;
 
 function lockScroll(locked) {
@@ -703,6 +722,13 @@ function nameIsTaken(name, ignoreId = null) {
 function renderPicker() {
   const text = normalizeText(pickerSearch.value);
   const available = freeBooks();
+
+  // Arquivo escolhido no menu ⋮ para "Criar coleção": aparece mesmo que já esteja em outra coleção.
+  const preselected = collectionDialog?.preselect
+    ? books.find(book => book.id === collectionDialog.preselect)
+    : null;
+
+  if (preselected && preselected.collectionId) available.push(preselected);
 
   const shown = available
     .filter(book => !text || normalizeText(book.title).includes(text))
@@ -754,6 +780,11 @@ function openCollectionDialog(dialog) {
 
   renderPicker();
 
+  if (dialog.preselect) {
+    const box = [...pickerList.querySelectorAll("input")].find(input => input.value === dialog.preselect);
+    if (box) box.checked = true;
+  }
+
   collectionModal.hidden = false;
   lockScroll(true);
 
@@ -789,7 +820,7 @@ collectionForm.addEventListener("submit", async event => {
   // Só aceita arquivos que continuam livres (evita duplicar ou apontar para algo que sumiu).
   const validIds = ids.filter(id => {
     const book = books.find(item => item.id === id);
-    return book && !book.collectionId;
+    return book && (!book.collectionId || (collectionDialog.mode === "create" && id === collectionDialog.preselect));
   });
 
   collectionSubmit.disabled = true;
@@ -852,9 +883,8 @@ collectionModal.addEventListener("click", event => {
 });
 pickerSearch.addEventListener("input", renderPicker);
 
-// Botões do cabeçalho da coleção
-$("collectionRename").addEventListener("click", async () => {
-  const collection = findCollection(currentCollectionId);
+// Renomear / excluir coleção (usados pelo menu ⋮ do cabeçalho e dos cards)
+async function renameCollection(collection) {
   if (!collection) return;
 
   const input = window.prompt("Novo nome da coleção:", collection.name);
@@ -875,10 +905,9 @@ $("collectionRename").addEventListener("click", async () => {
   } catch (error) {
     showToast("Não foi possível renomear a coleção.");
   }
-});
+}
 
-$("collectionDelete").addEventListener("click", async () => {
-  const collection = findCollection(currentCollectionId);
+async function removeCollection(collection) {
   if (!collection) return;
 
   const count = booksOf(collection.id).length;
@@ -902,7 +931,7 @@ $("collectionDelete").addEventListener("click", async () => {
   leaveCollection();
   render();
   showToast("Coleção excluída. Os arquivos foram mantidos.");
-});
+}
 
 // Ordenação individual (e salva) de cada coleção
 collectionSort.addEventListener("change", async () => {
@@ -918,6 +947,316 @@ collectionSort.addEventListener("change", async () => {
     showToast("Não foi possível salvar a ordenação.");
   }
 });
+
+// ------------------------------------------
+// Menus ⋮ e pressão longa
+// ------------------------------------------
+
+const menuBackdrop = document.createElement("div");
+menuBackdrop.className = "popup-backdrop";
+menuBackdrop.hidden = true;
+
+const popupMenu = document.createElement("div");
+popupMenu.className = "popup-menu";
+popupMenu.setAttribute("role", "menu");
+popupMenu.hidden = true;
+
+document.body.append(menuBackdrop, popupMenu);
+
+let menuView = null;      // { title?, back?, items: [{ label, run, keepOpen, danger, disabled, note }] }
+let menuAnchor = null;    // { el } (botão ⋮) ou { x, y } (pressão longa)
+let menuOpenedAt = 0;
+let menuTrigger = null;   // botão ⋮ que abriu o menu (recebe o foco ao fechar)
+
+const isCardMenuOpen = () => !popupMenu.hidden;
+
+function placeCardMenu() {
+  if (!isCardMenuOpen() || !menuAnchor) return;
+
+  const margin = 8;
+  const viewWidth = document.documentElement.clientWidth;
+  const viewHeight = window.innerHeight;
+
+  popupMenu.style.left = "0px";
+  popupMenu.style.top = "0px";
+
+  const { width, height } = popupMenu.getBoundingClientRect();
+  let left;
+  let top;
+
+  if (menuAnchor.el?.isConnected) {
+    const rect = menuAnchor.el.getBoundingClientRect();
+    left = rect.right - width;
+    top = rect.bottom + 6;
+    if (top + height > viewHeight - margin) top = rect.top - height - 6;
+  } else {
+    left = (menuAnchor.x ?? viewWidth / 2) - width / 2;
+    top = (menuAnchor.y ?? viewHeight / 2) + 10;
+    if (top + height > viewHeight - margin) top = (menuAnchor.y ?? viewHeight / 2) - height - 10;
+  }
+
+  // Nunca deixa o menu sair da tela.
+  left = Math.max(margin, Math.min(left, viewWidth - width - margin));
+  top = Math.max(margin, Math.min(top, viewHeight - height - margin));
+
+  popupMenu.style.left = `${Math.round(left)}px`;
+  popupMenu.style.top = `${Math.round(top)}px`;
+}
+
+function renderCardMenu(view, { focusFirst = false } = {}) {
+  menuView = view;
+
+  const head = view.title
+    ? `<div class="popup-menu-head">
+         <button type="button" class="popup-menu-back" data-menu-back aria-label="Voltar">‹</button>
+         <span>${escapeHTML(view.title)}</span>
+       </div>`
+    : "";
+
+  popupMenu.innerHTML = head + `<div class="popup-menu-list">${view.items.map((item, index) => `
+    <button type="button" role="menuitem" class="popup-menu-item${item.danger ? " is-danger" : ""}"
+      data-menu-index="${index}" ${item.disabled ? "disabled" : ""}>
+      <span class="popup-menu-label">${escapeHTML(item.label)}</span>
+      ${item.note ? `<span class="popup-menu-note">${escapeHTML(item.note)}</span>` : ""}
+      ${item.keepOpen && !item.disabled ? `<span class="popup-menu-arrow" aria-hidden="true">›</span>` : ""}
+    </button>`).join("")}</div>`;
+
+  placeCardMenu();
+
+  if (focusFirst) {
+    popupMenu.querySelector(".popup-menu-item:not(:disabled)")?.focus({ preventScroll: true });
+  }
+}
+
+function openCardMenuView(view, anchor) {
+  closeCardMenu({ restoreFocus: false });
+
+  menuAnchor = anchor;
+  menuTrigger = anchor.el || null;
+  menuOpenedAt = Date.now();
+
+  menuBackdrop.hidden = false;
+  popupMenu.hidden = false;
+  menuTrigger?.setAttribute("aria-expanded", "true");
+
+  // Foco no primeiro item só quando o menu abre pelo botão (teclado/leitor de tela);
+  // na pressão longa o foco não importa e evita rolagem.
+  renderCardMenu(view, { focusFirst: Boolean(anchor.el) });
+}
+
+function closeCardMenu({ restoreFocus = true } = {}) {
+  if (popupMenu.hidden) return false;
+
+  popupMenu.hidden = true;
+  menuBackdrop.hidden = true;
+  popupMenu.innerHTML = "";
+  menuView = null;
+
+  menuTrigger?.setAttribute("aria-expanded", "false");
+  if (restoreFocus && menuTrigger?.isConnected) menuTrigger.focus({ preventScroll: true });
+
+  menuTrigger = null;
+  menuAnchor = null;
+  return true;
+}
+
+popupMenu.addEventListener("click", event => {
+  event.stopPropagation();
+
+  if (event.target.closest("[data-menu-back]")) {
+    menuView?.back?.();
+    return;
+  }
+
+  const button = event.target.closest("[data-menu-index]");
+  const item = button && menuView?.items[Number(button.dataset.menuIndex)];
+  if (!item || item.disabled) return;
+
+  if (item.keepOpen) {
+    item.run();
+    return;
+  }
+
+  closeCardMenu({ restoreFocus: false });
+  item.run();
+});
+
+// Toque fora do menu fecha. A pequena folga evita fechar no mesmo gesto que abriu (pressão longa).
+menuBackdrop.addEventListener("click", () => {
+  if (Date.now() - menuOpenedAt < 350) return;
+  closeCardMenu();
+});
+
+menuBackdrop.addEventListener("contextmenu", event => event.preventDefault());
+window.addEventListener("resize", () => placeCardMenu());
+window.addEventListener("orientationchange", () => closeCardMenu({ restoreFocus: false }));
+
+// --- Conteúdo dos menus
+
+function addBookToCollection(book, collectionId) {
+  const target = findCollection(collectionId);
+  if (!target || book.collectionId === collectionId) return;
+
+  assignBooks([book.id], collectionId)
+    .then(() => {
+      book.collectionId = collectionId;
+      render();
+      showToast(`“${book.title}” foi para a coleção “${target.name}”.`);
+    })
+    .catch(error => {
+      console.error(error);
+      showToast("Não foi possível adicionar o arquivo à coleção.");
+    });
+}
+
+function bookMenuView(book) {
+  return {
+    items: [
+      {
+        label: "Criar coleção",
+        run: () => openCollectionDialog({ mode: "create", preselect: book.id })
+      },
+      {
+        label: "Adicionar à coleção",
+        keepOpen: true,
+        run: () => {
+          renderCardMenu(addToCollectionView(book), { focusFirst: true });
+        }
+      }
+    ]
+  };
+}
+
+function addToCollectionView(book) {
+  const list = [...collections].sort((a, b) => compareNames(a.name, b.name));
+
+  const items = list.length
+    ? list.map(collection => ({
+        label: collection.name,
+        note: collection.id === book.collectionId ? "atual" : "",
+        disabled: collection.id === book.collectionId,
+        run: () => addBookToCollection(book, collection.id)
+      }))
+    : [{ label: "Nenhuma coleção criada", disabled: true, run: () => {} }];
+
+  return {
+    title: "Adicionar à coleção",
+    back: () => renderCardMenu(bookMenuView(book), { focusFirst: true }),
+    items
+  };
+}
+
+function collectionMenuView(collection) {
+  return {
+    items: [
+      { label: "Renomear coleção", run: () => renameCollection(collection) },
+      { label: "Excluir coleção", danger: true, run: () => removeCollection(collection) }
+    ]
+  };
+}
+
+function openMenuForCard(card, anchor) {
+  if (!card) return;
+
+  if (card.dataset.collectionId) {
+    const collection = findCollection(card.dataset.collectionId);
+    if (collection) openCardMenuView(collectionMenuView(collection), anchor);
+    return;
+  }
+
+  const book = books.find(item => item.id === card.dataset.id);
+  if (book) openCardMenuView(bookMenuView(book), anchor);
+}
+
+$("collectionMenuBtn").addEventListener("click", event => {
+  const collection = findCollection(currentCollectionId);
+  if (collection) openCardMenuView(collectionMenuView(collection), { el: event.currentTarget });
+});
+
+// --- Pressão longa (mais de 1 segundo) nos cards
+
+const LONG_PRESS_MS = 1000;
+const LONG_PRESS_TOLERANCE = 10; // px que o dedo pode se mover antes de virar rolagem
+
+let pressTimer = null;
+let pressOrigin = null;
+let pressCard = null;
+let swallowClick = false;
+
+function cancelPress() {
+  clearTimeout(pressTimer);
+  pressTimer = null;
+  pressOrigin = null;
+  pressCard?.classList.remove("is-pressing");
+  pressCard = null;
+}
+
+grid.addEventListener("pointerdown", event => {
+  swallowClick = false;
+  cancelPress();
+
+  if (!event.isPrimary || event.button > 0) return;
+
+  const card = event.target.closest(".card");
+  if (!card) return;
+
+  // Botões próprios do card (favorito, ações, ⋮, "Em: coleção") mantêm o toque normal.
+  if (event.target.closest(".fav-btn, .card-actions, .in-collection, .card-menu-btn")) return;
+
+  pressCard = card;
+  pressOrigin = { x: event.clientX, y: event.clientY };
+  card.classList.add("is-pressing");
+
+  pressTimer = setTimeout(() => {
+    const origin = pressOrigin;
+    const target = pressCard;
+
+    pressTimer = null;
+    cancelPress();
+    if (!origin || !target?.isConnected) return;
+
+    // O "click" que o navegador gera ao soltar o dedo não pode abrir o arquivo/coleção.
+    swallowClick = true;
+    navigator.vibrate?.(15);
+    openMenuForCard(target, { x: origin.x, y: origin.y });
+  }, LONG_PRESS_MS);
+});
+
+grid.addEventListener("pointermove", event => {
+  if (!pressOrigin) return;
+
+  if (Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y) > LONG_PRESS_TOLERANCE) {
+    cancelPress();
+  }
+});
+
+grid.addEventListener("pointerleave", cancelPress);
+
+["pointerup", "pointercancel"].forEach(type => {
+  window.addEventListener(type, () => {
+    cancelPress();
+    // O click vem logo após o pointerup; depois disso a trava é liberada.
+    if (swallowClick) setTimeout(() => { swallowClick = false; }, 450);
+  });
+});
+
+window.addEventListener("scroll", cancelPress, { passive: true });
+
+// No Android, segurar o dedo dispara o menu de contexto do navegador (copiar/salvar imagem).
+grid.addEventListener("contextmenu", event => {
+  if (event.target.closest(".card")) event.preventDefault();
+});
+
+grid.addEventListener("dragstart", event => event.preventDefault());
+
+// Captura antes do clique normal da grade.
+grid.addEventListener("click", event => {
+  if (!swallowClick) return;
+
+  swallowClick = false;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
 
 // ------------------------------------------
 // Busca, filtros e ordem
@@ -1248,6 +1587,8 @@ statsModal.addEventListener("click", event => {
 
 // Fecha a camada mais alta que estiver aberta. Devolve true se fechou algo.
 function closeTopLayer() {
+  if (closeCardMenu()) return true;
+
   if (isFabOpen()) {
     setFabOpen(false);
     fabButton.focus({ preventScroll: true });
