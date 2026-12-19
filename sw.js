@@ -4,7 +4,7 @@
 // Bibliotecas de CDN e fontes: cache com atualização em segundo plano.
 // ==========================================
 
-const CACHE_NAME = "comicrd-v3";
+const CACHE_NAME = "comicrd-v4";
 
 const APP_SHELL = [
   "./",
