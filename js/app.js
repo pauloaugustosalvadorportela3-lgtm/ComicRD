@@ -36,6 +36,21 @@ import {
 
 const $ = id => document.getElementById(id);
 
+const ICONS = {
+  book: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h8"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2.5h6.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z"/></svg>`,
+  pages: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 13h7M9 17h7"/></svg>`,
+  clock: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  flame: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-3.5-2.4-5.5-4.5-8.5-.2 2.2-1.4 3.2-2.5 4.1C11.8 7.2 10 4.8 8 3 8 7.5 5 10 5 15a7 7 0 0 0 7 7Z"/><path d="M12 22a3.5 3.5 0 0 0 3.5-3.5c0-1.6-1-2.7-2.4-4.2-.2 1.2-.8 1.8-1.5 2.3-.4-1.4-1.1-2.4-2-3.3-.1 2-1.1 3.2-1.1 5.2A3.5 3.5 0 0 0 12 22Z"/></svg>`,
+  edit: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3Z"/><path d="m15.5 6 3 3"/></svg>`,
+  image: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>`,
+  camera: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>`
+};
+
+const iconHTML = (name, className = "ui-icon") =>
+  `<span class="${className}" aria-hidden="true">${ICONS[name] || ""}</span>`;
+
 const grid = $("grid");
 const emptyState = $("emptyState");
 const noResults = $("noResults");
@@ -50,7 +65,7 @@ const dropOverlay = $("dropOverlay");
 const chips = [...document.querySelectorAll(".chip")];
 
 const collectionHeader = $("collectionHeader");
-const collectionTitle = $("collectionTitle");
+const collectionTitle = $("collectionTitleText");
 const collectionCount = $("collectionCount");
 const collectionSort = $("collectionSort");
 const collectionSortRow = $("collectionSortRow");
@@ -61,6 +76,7 @@ let filter = "all";
 let query = "";
 let currentCollectionId = null;
 const coverUrls = new Map();
+const collectionCoverUrls = new Map();
 
 // ------------------------------------------
 // Dados auxiliares
@@ -108,6 +124,25 @@ function coverUrl(book) {
   }
 
   return coverUrls.get(book.id);
+}
+
+function collectionCoverUrl(collection) {
+  if (!collection?.cover) return "";
+
+  const cached = collectionCoverUrls.get(collection.id);
+  if (cached?.blob === collection.cover) return cached.url;
+  if (cached) URL.revokeObjectURL(cached.url);
+
+  const url = URL.createObjectURL(collection.cover);
+  collectionCoverUrls.set(collection.id, { blob: collection.cover, url });
+  return url;
+}
+
+function releaseCollectionCoverUrl(id) {
+  const cached = collectionCoverUrls.get(id);
+  if (!cached) return;
+  URL.revokeObjectURL(cached.url);
+  collectionCoverUrls.delete(id);
 }
 
 // ------------------------------------------
@@ -247,7 +282,7 @@ function bookCardHTML(book, { collection = null, insideCollection = false } = {}
     : "";
 
   return `
-    <article class="card" data-id="${escapeHTML(book.id)}">
+    <article class="card file-card" data-id="${escapeHTML(book.id)}">
       <button class="card-open" type="button" data-action="open"
         aria-label="Ler ${title}">
         <span class="cover">
@@ -265,7 +300,7 @@ function bookCardHTML(book, { collection = null, insideCollection = false } = {}
       </button>
 
       <div class="card-body">
-        <h3 class="card-title" title="${title}">${title}</h3>
+        <h3 class="card-title" title="${title}">${iconHTML("book", "card-title-icon")}<span class="card-title-text">${title}</span></h3>
         ${inCollectionTag}
         <p class="card-meta">${escapeHTML(meta)}</p>
         <div class="progress-line" aria-hidden="true">
@@ -273,8 +308,10 @@ function bookCardHTML(book, { collection = null, insideCollection = false } = {}
         </div>
         <p class="card-progress">${progressText}</p>
         <div class="card-actions">
-          <button type="button" data-action="rename" class="act-rename">Renomear</button>
-          <button type="button" data-action="delete" class="act-delete">Excluir</button>
+          <div class="card-action-pair">
+            <button type="button" data-action="rename" class="act-rename">Renomear</button>
+            <button type="button" data-action="delete" class="act-delete">Excluir</button>
+          </div>
           ${removeButton}
           ${menuButtonHTML(`Mais opções de ${title}`)}
         </div>
@@ -287,23 +324,28 @@ function collectionCardHTML(collection) {
   const name = escapeHTML(collection.name);
   const covers = items.map(coverUrl).filter(Boolean).slice(0, 4);
   const count = items.length;
+  const customCover = collectionCoverUrl(collection);
 
   const tiles = covers.length
     ? covers.map(url => `<img src="${url}" alt="" loading="lazy" draggable="false">`).join("")
     : `<span class="cover-placeholder">${count ? "COLEÇÃO" : "VAZIA"}</span>`;
 
+  const coverMarkup = customCover
+    ? `<span class="cover collection-cover"><img src="${customCover}" alt="" loading="lazy" draggable="false"><span class="badge">COLEÇÃO</span></span>`
+    : `<span class="cover mosaic mosaic-${Math.max(1, covers.length)}">
+          ${tiles}
+          <span class="badge">COLEÇÃO</span>
+        </span>`;
+
   return `
     <article class="card collection-card" data-collection-id="${escapeHTML(collection.id)}">
       <button class="card-open" type="button" data-action="open-collection"
         aria-label="Abrir a coleção ${name}">
-        <span class="cover mosaic mosaic-${Math.max(1, covers.length)}">
-          ${tiles}
-          <span class="badge">COLEÇÃO</span>
-        </span>
+        ${coverMarkup}
       </button>
 
       <div class="card-body">
-        <h3 class="card-title" title="${name}">${name}</h3>
+        <h3 class="card-title" title="${name}">${iconHTML("folder", "card-title-icon")}<span class="card-title-text">${name}</span></h3>
         <div class="card-foot">
           <p class="card-meta">${count} ${count === 1 ? "arquivo" : "arquivos"}</p>
           ${menuButtonHTML(`Mais opções da coleção ${name}`)}
@@ -321,12 +363,12 @@ function renderLibrary() {
   const parts = [];
 
   if (cols.length) {
-    if (items.length) parts.push(`<h2 class="section-title">Coleções</h2>`);
+    if (items.length) parts.push(`<h2 class="section-title">${iconHTML("folder", "section-title-icon")}Coleções</h2>`);
     parts.push(...cols.map(collectionCardHTML));
   }
 
   if (items.length) {
-    if (cols.length) parts.push(`<h2 class="section-title">Arquivos</h2>`);
+    if (cols.length) parts.push(`<h2 class="section-title">${iconHTML("book", "section-title-icon")}Arquivos</h2>`);
     parts.push(...items.map(item => bookCardHTML(item.book, { collection: item.collection })));
   }
 
@@ -392,12 +434,15 @@ function render() {
   updateFabForView();
   if (hasAnything && !collection) refreshStatsPreview();
 
-  // Libera as capas de arquivos que não existem mais.
+  // Libera URLs temporárias de capas cujos registros foram removidos.
   for (const [id, url] of coverUrls) {
     if (!books.some(book => book.id === id)) {
       URL.revokeObjectURL(url);
       coverUrls.delete(id);
     }
+  }
+  for (const id of collectionCoverUrls.keys()) {
+    if (!collections.some(collection => collection.id === id)) releaseCollectionCoverUrl(id);
   }
 }
 
@@ -703,7 +748,14 @@ const pickerLegend = $("pickerLegend");
 const pickerSearch = $("pickerSearch");
 const pickerList = $("pickerList");
 const pickerEmpty = $("pickerEmpty");
-
+const collectionCoverEditor = $("collectionCoverEditor");
+const collectionCoverPreview = $("collectionCoverPreview");
+const collectionCoverPreviewImage = $("collectionCoverPreviewImage");
+const collectionCoverGalleryInput = $("collectionCoverGalleryInput");
+const collectionCoverCameraInput = $("collectionCoverCameraInput");
+let collectionCoverFile = null;
+let collectionCoverPreviewUrl = "";
+let coverSelectionTarget = null; // { type: "create" } ou { type: "collection", id }
 let collectionDialog = null; // { mode: "create" | "add", collectionId, preselect? }
 let releaseDialogFocus = null;
 
@@ -761,6 +813,91 @@ function renderPicker() {
   }
 }
 
+function clearCollectionCoverPreview() {
+  if (collectionCoverPreviewUrl) URL.revokeObjectURL(collectionCoverPreviewUrl);
+  collectionCoverPreviewUrl = "";
+  collectionCoverFile = null;
+  collectionCoverPreviewImage.removeAttribute("src");
+  collectionCoverPreview.hidden = true;
+}
+
+function showCollectionCoverPreview(file) {
+  if (collectionCoverPreviewUrl) URL.revokeObjectURL(collectionCoverPreviewUrl);
+  collectionCoverPreviewUrl = URL.createObjectURL(file);
+  collectionCoverPreviewImage.src = collectionCoverPreviewUrl;
+  collectionCoverPreview.hidden = false;
+}
+
+function requestCoverImage(source, target) {
+  coverSelectionTarget = target;
+  const input = source === "camera" ? collectionCoverCameraInput : collectionCoverGalleryInput;
+  input.value = "";
+  input.click();
+}
+
+async function saveSelectedCollectionCover(file, target) {
+  if (!file || !target) return;
+  // Alguns provedores Android entregam a imagem sem MIME; o input já filtra image/*.
+  if (file.type && !file.type.startsWith("image/")) {
+    showToast("Escolha um arquivo de imagem válido.");
+    return;
+  }
+
+  if (target.type === "create") {
+    collectionCoverFile = file;
+    showCollectionCoverPreview(file);
+    return;
+  }
+
+  const collection = findCollection(target.id);
+  if (!collection) {
+    showToast("Esta coleção não está mais disponível.");
+    return;
+  }
+
+  try {
+    const updated = { ...collection, cover: file };
+    await saveCollection(updated);
+    Object.assign(collection, updated);
+    releaseCollectionCoverUrl(collection.id);
+    render();
+    showToast("Capa da coleção atualizada.");
+  } catch (error) {
+    console.error("Não foi possível salvar a capa da coleção:", error);
+    showToast("Não foi possível salvar a capa. Tente novamente.");
+  }
+}
+
+function removeSelectedCollectionCover() {
+  clearCollectionCoverPreview();
+}
+
+collectionCoverGalleryInput.addEventListener("change", async () => {
+  const target = coverSelectionTarget;
+  coverSelectionTarget = null;
+  const file = collectionCoverGalleryInput.files?.[0];
+  if (file) await saveSelectedCollectionCover(file, target);
+});
+
+collectionCoverCameraInput.addEventListener("change", async () => {
+  const target = coverSelectionTarget;
+  coverSelectionTarget = null;
+  const file = collectionCoverCameraInput.files?.[0];
+  if (file) await saveSelectedCollectionCover(file, target);
+});
+
+for (const input of [collectionCoverGalleryInput, collectionCoverCameraInput]) {
+  input.addEventListener("cancel", () => { coverSelectionTarget = null; });
+}
+
+collectionCoverEditor.addEventListener("click", event => {
+  const button = event.target.closest("[data-cover-source]");
+  if (!button || !collectionDialog || collectionDialog.mode !== "create") return;
+  requestCoverImage(button.dataset.coverSource, { type: "create" });
+});
+
+$("collectionCoverRemove").addEventListener("click", removeSelectedCollectionCover);
+
 function openCollectionDialog(dialog) {
   collectionDialog = dialog;
 
@@ -775,6 +912,8 @@ function openCollectionDialog(dialog) {
   collectionNameField.hidden = adding;
   collectionNameInput.value = "";
   collectionError.hidden = true;
+  clearCollectionCoverPreview();
+  collectionCoverEditor.hidden = adding;
   pickerSearch.value = "";
   pickerList.innerHTML = "";
 
@@ -800,6 +939,8 @@ function closeCollectionDialog() {
 
   collectionModal.hidden = true;
   collectionDialog = null;
+  clearCollectionCoverPreview();
+  coverSelectionTarget = null;
   releaseDialogFocus?.();
   releaseDialogFocus = null;
   lockScroll(false);
@@ -859,6 +1000,7 @@ collectionForm.addEventListener("submit", async event => {
     }
 
     const collection = { id: newId(), name, createdAt: Date.now(), sort: "az" };
+    if (collectionCoverFile) collection.cover = collectionCoverFile;
 
     await saveCollection(collection, validIds);
     collections.push(collection);
@@ -1016,6 +1158,7 @@ function renderCardMenu(view, { focusFirst = false } = {}) {
   popupMenu.innerHTML = head + `<div class="popup-menu-list">${view.items.map((item, index) => `
     <button type="button" role="menuitem" class="popup-menu-item${item.danger ? " is-danger" : ""}"
       data-menu-index="${index}" ${item.disabled ? "disabled" : ""}>
+      ${item.icon ? iconHTML(item.icon, "popup-menu-icon") : ""}
       <span class="popup-menu-label">${escapeHTML(item.label)}</span>
       ${item.note ? `<span class="popup-menu-note">${escapeHTML(item.note)}</span>` : ""}
       ${item.keepOpen && !item.disabled ? `<span class="popup-menu-arrow" aria-hidden="true">›</span>` : ""}
@@ -1146,11 +1289,48 @@ function addToCollectionView(book) {
   };
 }
 
+function collectionCoverMenuView(collection) {
+  const items = [
+    { label: "Escolher da galeria", icon: "image", run: () => requestCoverImage("gallery", { type: "collection", id: collection.id }) },
+    { label: "Tirar foto", icon: "camera", run: () => requestCoverImage("camera", { type: "collection", id: collection.id }) }
+  ];
+
+  if (collection.cover) {
+    items.push({ label: "Usar capa automática", icon: "folder", run: () => removeCollectionCover(collection) });
+  }
+
+  return {
+    title: "Editar capa",
+    back: () => renderCardMenu(collectionMenuView(collection), { focusFirst: true }),
+    items
+  };
+}
+
+async function removeCollectionCover(collection) {
+  const current = findCollection(collection.id);
+  if (!current?.cover) return;
+
+  try {
+    const updated = { ...current };
+    delete updated.cover;
+    await saveCollection(updated);
+    Object.assign(current, updated);
+    delete current.cover;
+    releaseCollectionCoverUrl(current.id);
+    render();
+    showToast("Capa automática restaurada.");
+  } catch (error) {
+    console.error("Não foi possível remover a capa:", error);
+    showToast("Não foi possível restaurar a capa automática.");
+  }
+}
+
 function collectionMenuView(collection) {
   return {
     items: [
-      { label: "Renomear coleção", run: () => renameCollection(collection) },
-      { label: "Excluir coleção", danger: true, run: () => removeCollection(collection) }
+      { label: "Renomear coleção", icon: "edit", run: () => renameCollection(collection) },
+      { label: "Editar capa", icon: "image", keepOpen: true, run: () => renderCardMenu(collectionCoverMenuView(collection), { focusFirst: true }) },
+      { label: "Excluir coleção", icon: "trash", danger: true, run: () => removeCollection(collection) }
     ]
   };
 }
@@ -1420,8 +1600,11 @@ window.addEventListener("drop", event => {
 
 const appSettingsModal = $("appSettingsModal");
 const themeSelect = $("themeSelect");
+const paletteSelect = $("paletteSelect");
 let releaseAppSettingsFocus = null;
 const THEME_KEY = `${APP_NAME.toLowerCase()}_theme`;
+const PALETTE_KEY = `${APP_NAME.toLowerCase()}_palette`;
+const PALETTES = new Set(["mint", "ocean", "violet", "amber", "rose"]);
 
 function applyTheme(theme, persist = true) {
   const normalized = theme === "light" ? "light" : "dark";
@@ -1431,6 +1614,15 @@ function applyTheme(theme, persist = true) {
   if (meta) meta.content = normalized === "light" ? "#f3f6f8" : "#08121e";
   if (persist) {
     try { localStorage.setItem(THEME_KEY, normalized); } catch (_) {}
+  }
+}
+
+function applyPalette(palette, persist = true) {
+  const normalized = PALETTES.has(palette) ? palette : "mint";
+  document.body.dataset.palette = normalized;
+  paletteSelect.value = normalized;
+  if (persist) {
+    try { localStorage.setItem(PALETTE_KEY, normalized); } catch (_) {}
   }
 }
 
@@ -1458,6 +1650,9 @@ appSettingsModal.addEventListener("click", event => {
   if (event.target === appSettingsModal) closeAppSettings();
 });
 themeSelect.addEventListener("change", () => applyTheme(themeSelect.value));
+try { applyPalette(localStorage.getItem(PALETTE_KEY) || "mint", false); }
+catch (_) { applyPalette("mint", false); }
+paletteSelect.addEventListener("change", () => applyPalette(paletteSelect.value));
 
 // ------------------------------------------
 // Estatísticas
@@ -1484,28 +1679,32 @@ function barChart(days, key, formatValue, modifier) {
     </div>`;
 }
 
-function statsHTML(summary) {
-  const streakText = summary.streak === 1
-    ? "1 dia consecutivo"
-    : `${summary.streak} dias consecutivos`;
+function statsCardsHTML(summary) {
+  const streakLabel = summary.streak === 1
+    ? "dia consecutivo de leitura"
+    : "dias consecutivos de leitura";
 
   return `
-    <div class="stat-cards">
       <div class="stat-card">
+        ${iconHTML("pages", "stat-icon")}
         <span class="stat-value">${summary.today.pages}</span>
         <span class="stat-label">${summary.today.pages === 1 ? "página lida hoje" : "páginas lidas hoje"}</span>
       </div>
       <div class="stat-card">
+        ${iconHTML("clock", "stat-icon")}
         <span class="stat-value">${escapeHTML(formatDuration(summary.today.seconds))}</span>
         <span class="stat-label">de leitura hoje</span>
       </div>
       <div class="stat-card stat-streak">
+        ${iconHTML("flame", "stat-icon")}
         <span class="stat-value">${summary.streak}</span>
-        <span class="stat-label">${summary.streak
-          ? escapeHTML(streakText.replace(/^\d+ /, "")) + " de leitura"
-          : "dias seguidos de leitura"}</span>
-      </div>
-    </div>
+        <span class="stat-label">${summary.streak ? escapeHTML(streakLabel) : "dias seguidos de leitura"}</span>
+      </div>`;
+}
+
+function statsHTML(summary) {
+  return `
+    <div class="stat-cards">${statsCardsHTML(summary)}</div>
 
     <h4 class="stats-heading">Últimos 7 dias</h4>
     <p class="stats-totals">
@@ -1531,19 +1730,7 @@ async function refreshStatsPreview() {
   try {
     const summary = await getStatsSummary();
     if (request !== statsPreviewRequest || statsPreview.hidden) return;
-    statsPreviewCards.innerHTML = `
-      <div class="stat-card">
-        <span class="stat-value">${summary.today.pages}</span>
-        <span class="stat-label">${summary.today.pages === 1 ? "página lida hoje" : "páginas lidas hoje"}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-value">${escapeHTML(formatDuration(summary.today.seconds))}</span>
-        <span class="stat-label">de leitura hoje</span>
-      </div>
-      <div class="stat-card stat-streak">
-        <span class="stat-value">${summary.streak}</span>
-        <span class="stat-label">${summary.streak === 1 ? "dia consecutivo de leitura" : "dias consecutivos de leitura"}</span>
-      </div>`;
+    statsPreviewCards.innerHTML = statsCardsHTML(summary);
   } catch (error) {
     console.warn("Não foi possível atualizar o resumo das estatísticas:", error);
   }
