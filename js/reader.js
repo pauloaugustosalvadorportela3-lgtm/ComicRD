@@ -880,8 +880,9 @@ viewport.addEventListener("pointerup", event => {
   const dx = event.clientX - start.x;
   const dy = event.clientY - start.y;
   if (performance.now() - start.time > 900 || Math.abs(dy) < 55 || Math.abs(dy) < Math.abs(dx) * 1.25) return;
-  if (dy < 0 && start.y >= window.innerHeight * 0.45) showReaderChrome();
-  else if (dy > 0) hideReaderChrome();
+  // O gesto de deslizar de baixo para cima não deve abrir a faixa de miniaturas.
+  // Mantém o gesto de deslizar para baixo para ocultar os controles.
+  if (dy > 0) hideReaderChrome();
 }, true);
 viewport.addEventListener("pointercancel", () => { overlayTouchStart = null; }, true);
 
