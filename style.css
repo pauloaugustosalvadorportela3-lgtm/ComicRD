@@ -1767,7 +1767,7 @@ body[data-theme="light"] .popup-menu {
   flex-wrap: nowrap;
   align-items: stretch;
   gap: 16px;
-  margin-bottom: 8px;
+  margin-bottom: 24px;
 }
 
 .collection-topbar {
@@ -1845,7 +1845,7 @@ body[data-theme="light"] .popup-menu {
 .collection-header .collection-title h1::after { bottom: 0; }
 
 .collection-header .collection-title p {
-  margin-top: 0;
+  margin-top: 8px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
