@@ -1821,7 +1821,7 @@ body[data-theme="light"] .popup-menu {
   flex-wrap: wrap;
   gap: 10px;
   width: 100%;
-  padding: 17px 4px;
+  padding: 19px 5px;
   text-align: center;
   font-size: clamp(28px, 8vw, 40px);
   font-weight: 700;
@@ -1845,7 +1845,7 @@ body[data-theme="light"] .popup-menu {
 .collection-header .collection-title h1::after { bottom: 0; }
 
 .collection-header .collection-title p {
-  margin-top: 8px;
+  margin-top: 10px;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
